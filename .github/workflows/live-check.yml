@@ -1,0 +1,24 @@
+name: Live check
+
+# Runs the smoke test against the live site after each successful Vercel deploy of main,
+# every Monday until the contest's Jan 31 deadline for keeping the link up, and on demand.
+on:
+  status:
+  schedule:
+    - cron: "30 3 * * 1"  # Mondays, 9 AM IST
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    if: >-
+      github.event_name != 'status' ||
+      (github.event.context == 'Vercel' && github.event.state == 'success' &&
+       contains(github.event.branches.*.name, 'main'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx==0.29.0
+      - run: python -m scripts.smoke https://twiggy-genie-rosy.vercel.app

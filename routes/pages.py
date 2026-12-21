@@ -34,7 +34,8 @@ def _logged_in(response: RedirectResponse, token: str, request: Request) -> Redi
         token,
         max_age=SESSION_DAYS * 86400,
         httponly=True,
-        secure=request.url.scheme == "https",
+        # Behind Vercel's proxy the app sees http, so also trust the forwarded scheme.
+        secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https",
         samesite="lax",
     )
     return response
