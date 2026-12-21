@@ -1,9 +1,17 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.staticfiles import StaticFiles
 from mcp.server.transport_security import TransportSecuritySettings
+from sqlalchemy import func
+from sqlmodel import Session, select
 
+from database import get_engine
+from exceptions import validation_error_handler
 from mcp_server import mcp
+from models import Dish, Restaurant
+from routes import api, eval_token, pages
 
 # The MCP app answers POST /mcp. Stateless mode: every request stands alone,
 # which suits serverless functions where two requests can hit different instances.
@@ -29,11 +37,24 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+app.include_router(pages.router)
+app.include_router(api.router)
+app.include_router(eval_token.router)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    """Is the app up, and can it reach a seeded database? Shows counts only, never connection details."""
+    try:
+        with Session(get_engine()) as session:
+            restaurants = session.exec(select(func.count()).select_from(Restaurant)).one()
+            dishes = session.exec(select(func.count()).select_from(Dish)).one()
+        return {"status": "ok", "database": "ok", "restaurants": restaurants, "dishes": dishes}
+    except Exception as exc:  # the app is up even when the database isn't
+        return {"status": "ok", "database": "error", "error": type(exc).__name__}
 
 
 # Mounted last: FastAPI's own routes match first, and /mcp falls through to the MCP app.

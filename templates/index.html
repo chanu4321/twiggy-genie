@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <h1>Order food by just asking</h1>
+  <p>Twiggy Genie orders from 120 restaurants in 6 cities, and keeps to your diet, allergens and budget. Any MCP assistant can use the same tools at <code>/mcp</code>.</p>
+  {% if user %}
+    <a class="button" href="/profile">Your profile</a>
+  {% else %}
+    <a class="button" href="/signup">Sign up</a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Twiggy Genie{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">Twiggy <span>Genie</span></a>
+    <nav>
+      {% if user %}
+        <a href="/profile">Profile</a>
+        <form method="post" action="/logout" style="display:inline"><button class="quiet" type="submit">Log out</button></form>
+      {% else %}
+        <a href="/login">Log in</a> · <a href="/signup">Sign up</a>
+      {% endif %}
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>
