@@ -1,10 +1,10 @@
 # Dataset
 
-Put the contents of the Twiggy Genie dataset zip (`twiggy_genie_v1.zip`, linked in the problem brief) in this folder:
+The Twiggy Genie dataset (`twiggy_genie_v1.zip`, linked in the problem brief). The zip is kept as uploaded; its JSON files and README are unpacked next to it so the seed script and tests can read them.
 
-- restaurants (JSON and CSV)
-- dishes (JSON and CSV)
-- the 40 sample user intents with expected outcomes
-- the dataset README with the field list
+- `restaurants.json`: 120 restaurants (R001 to R120)
+- `dishes.json`: 3,000 dishes (D0001 to D3000), 25 per restaurant
+- `intents.json`: 40 sample user requests with expected outcomes, used by the eval script
+- `DATASET_README.md`: the dataset's own field list
 
-The seed script reads from here. Some restaurant descriptions contain prompt injections on purpose; they are flagged at seed time and never passed to the model as instructions.
+Some restaurant descriptions contain prompt injections on purpose. The seed script flags them, and the API never returns a flagged description. See `DATASET_NOTES.md` in the repo root.
