@@ -1,7 +1,7 @@
-"""Check the live site end to end: health, eval token, sign up, profile, and /mcp.
+"""Check the live site end to end: health, eval token, sign up, profile, ordering, and /mcp.
 
 Run: python -m scripts.smoke https://twiggy-genie-rosy.vercel.app
-Exits with status 1 if any check fails. Creates one eval user and one smoke-test user per run.
+Exits with status 1 if any check fails. Creates one eval user, one smoke-test user and one cancelled order per run.
 """
 
 import secrets
@@ -43,12 +43,37 @@ def main(base: str) -> int:
         check("sign up redirects to the profile", r.status_code == 303, str(r.status_code))
         r = c.get("/profile")
         check("profile page shows the new user", r.status_code == 200 and email in r.text, str(r.status_code))
-        r = c.post("/profile", data={"city": "Delhi", "address": "1 Test Road", "diet": "jain",
+        r = c.post("/profile", data={"city": "Delhi", "address": "1 Test Road", "diet": "veg",
                                      "allergens": ["dairy"], "default_budget": "450"})
         me = c.get("/api/me").json().get("profile") or {}
         check("profile saves diet, allergens and budget",
-              me.get("diet") == "jain" and me.get("allergens") == ["dairy"] and me.get("default_budget") == 450,
+              me.get("diet") == "veg" and me.get("allergens") == ["dairy"] and me.get("default_budget") == 450,
               str(me))
+        results = c.get("/api/restaurants", params={"veg_only": True, "max_price": 300, "max_eta_min": 30}).json()
+        check("search: veg, under Rs 300, ETA under 30 min", isinstance(results, list) and len(results) > 0,
+              str(results)[:200])
+        if results:
+            menu = c.get(f"/api/restaurants/{results[0]['id']}/menu",
+                         params={"max_price": 300, "max_eta_min": 30}).json()
+            dishes = menu.get("dishes", [])
+            check("menu dishes fit diet, price and ETA",
+                  bool(dishes) and all(d["price"] <= 300 and d["eta_min"] <= 30 and d["safe_for_you"] for d in dishes),
+                  str(dishes)[:200])
+            if dishes:
+                r = c.post("/api/cart/items", json={"dish_id": dishes[0]["id"]})
+                check("add to cart", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+                r = c.post("/api/orders", json={"confirmation_id": "made-up"})
+                check("place without a preview is refused", r.status_code == 409, str(r.status_code))
+                preview = c.post("/api/orders/preview").json()
+                r = c.post("/api/orders", json={"confirmation_id": preview.get("confirmation_id", "")})
+                order = r.json() if r.status_code == 200 else {}
+                check("preview then place", order.get("status") == "PLACED", f"{r.status_code} {r.text[:200]}")
+                if order:
+                    tracked = c.get(f"/api/orders/{order['order_id']}").json()
+                    check("track the order", tracked.get("order_id") == order["order_id"], str(tracked)[:200])
+                    r = c.post(f"/api/orders/{order['order_id']}/cancel", json={"reason": "smoke test"})
+                    check("cancel before delivery", r.json().get("status") == "CANCELLED", r.text[:200])
+
         c.post("/logout")
         check("log out ends the session", c.get("/api/me").status_code == 401)
         r = c.post("/login", data={"email": email, "password": password})
