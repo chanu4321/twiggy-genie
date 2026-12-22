@@ -79,13 +79,34 @@ def main(base: str) -> int:
         r = c.post("/login", data={"email": email, "password": password})
         check("log in works again", r.status_code == 303, str(r.status_code))
 
-        r = c.post("/mcp", headers=MCP_HEADERS, json={
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": {"protocolVersion": "2025-06-18", "capabilities": {},
-                       "clientInfo": {"name": "smoke", "version": "1"}},
-        })
-        check("/mcp answers initialize", r.status_code == 200 and "serverInfo" in r.text,
-              f"{r.status_code} {r.text[:200]}")
+        r = c.post("/mcp", headers=MCP_HEADERS, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        check("/mcp without a token is 401", r.status_code == 401, str(r.status_code))
+
+        auth = {**MCP_HEADERS, "Authorization": f"Bearer {token}"}
+
+        def rpc(method: str, params: dict | None = None) -> dict:
+            r = c.post("/mcp", headers=auth, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}})
+            return r.json() if r.status_code == 200 else {"status": r.status_code, "text": r.text[:200]}
+
+        init = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                  "clientInfo": {"name": "smoke", "version": "1"}})
+        check("/mcp answers initialize", "serverInfo" in str(init), str(init)[:200])
+
+        names = {t["name"] for t in rpc("tools/list").get("result", {}).get("tools", [])}
+        required = {"search_restaurants", "get_menu", "add_to_cart", "view_cart",
+                    "preview_order", "place_order", "track_order", "cancel_order"}
+        check("/mcp lists the 8 tools", required <= names, str(sorted(names)))
+
+        found = rpc("tools/call", {"name": "search_restaurants",
+                                   "arguments": {"veg_only": True, "max_price": 300, "max_eta_min": 30}})
+        count = found.get("result", {}).get("structuredContent", {}).get("count", 0)
+        check("/mcp search finds veg under Rs 300 within 30 min", count > 0, str(found)[:200])
+
+        placed = rpc("tools/call", {"name": "place_order", "arguments": {"confirmation_id": "made-up"}})
+        result = placed.get("result", {})
+        check("/mcp refuses an order without a preview",
+              result.get("isError") is True and result.get("structuredContent", {}).get("error") == "CONFIRMATION_INVALID",
+              str(placed)[:200])
 
     print(f"\n{failures} check(s) failed" if failures else "\nall checks passed")
     return 1 if failures else 0
