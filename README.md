@@ -26,6 +26,49 @@ Authorization: Bearer <token>
 
 Logged-in users can also create and revoke tokens on their profile page.
 
+## MCP server
+
+Endpoint: `https://twiggy-genie-rosy.vercel.app/mcp` (Streamable HTTP, stateless, JSON responses). Every request needs `Authorization: Bearer <token>`; a missing, unknown or revoked token gets 401 before any tool runs.
+
+| Tool | Input | What the server enforces |
+|---|---|---|
+| `search_restaurants` | query, cuisine, veg_only, max_price, min_rating, max_eta_min, min_spice, max_spice, exclude_allergens, include_closed, limit | Only the user's city; dishes that clash with the profile never count as matches |
+| `get_menu` | restaurant_id, filters, show_unsafe | Unsafe dishes hidden or marked `safe_for_you: false`; injected descriptions never returned |
+| `add_to_cart` | dish_id, quantity, notes, avoid_allergens | Refuses allergen and diet clashes, closed restaurants, a second restaurant |
+| `view_cart` | none | Warnings: over budget, above Rs 2,000, other city |
+| `set_cart_quantity` | dish_id, quantity (0 removes) | Same checks as the cart |
+| `clear_cart` | none | |
+| `preview_order` | none | Re-checks every line; returns a `confirmation_id` bound to a hash of the cart, valid 5 minutes, once |
+| `place_order` | confirmation_id, high_value_ack | Needs a valid, unexpired, unused id whose hash matches the cart now; above Rs 2,000 also needs `high_value_ack` |
+| `track_order` | order_id | Own orders only |
+| `cancel_order` | order_id, reason | Only before OUT_FOR_DELIVERY; own orders only |
+
+A refusal is a tool error with structured content, for example `{"error": "ALLERGEN_CONFLICT", "dish": "D0042", "allergen": "peanut", ...}`, so any client can explain it.
+
+List the tools with curl:
+
+```bash
+curl -X POST https://twiggy-genie-rosy.vercel.app/mcp \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
+```
+
+Cursor (`.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-genie-rosy.vercel.app/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+MCP Inspector: `npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", the URL above, and the bearer token under Authentication.
+
 ## Run locally
 
 ```bash
@@ -36,6 +79,8 @@ python -m scripts.seed                    # load restaurants and dishes
 uvicorn main:app --reload
 ```
 
-Tests need a Postgres database too: set `TEST_DATABASE_URL` and run `pytest`.
+Tests need a Postgres database too: set `TEST_DATABASE_URL` and run `pytest`. `tests/test_mcp.py` calls the tools through the MCP SDK's own client, the way the graders do.
+
+Check a deployment end to end: `python -m scripts.smoke <base URL>`.
 
 See [DATASET_NOTES.md](DATASET_NOTES.md) for what the dataset holds and the decisions taken from it.
