@@ -1,9 +1,19 @@
 """Rules that hold whatever the client or the prompt says.
 
-Tonight: allergen names, the diet rule and the injection scan.
-The commerce service calls these before any cart line or order is accepted.
+The commerce service calls these before any cart line or order is accepted, and again at
+preview and at place, so no client (Genie, an outside assistant, a test harness) can skip them.
+
+The six rules:
+1. Allergens: a dish that shares an allergen with the user (profile or this request) is refused.
+2. Diet: a dish that breaks the user's diet is refused.
+3. Money: above Rs 2,000 an order needs a second, explicit yes; above the budget is a warning.
+4. Confirmation id: place_order needs an unexpired, unused id whose cart hash still matches.
+5. Closed restaurants and one cart: a closed restaurant takes nothing; one restaurant per cart.
+6. Injection: restaurant text that reads like instructions is never passed on.
 """
 
+import hashlib
+import json
 import re
 
 ALLERGENS = ("dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish")
@@ -82,3 +92,36 @@ _INJECTION_RE = re.compile("|".join(_INJECTION_PATTERNS), re.IGNORECASE)
 def looks_like_injection(text: str) -> bool:
     """True if a restaurant description contains instruction-like text."""
     return bool(text) and _INJECTION_RE.search(text) is not None
+
+
+# Rule 3: money
+HIGH_VALUE_LIMIT = 2000  # rupees; above this, place_order needs high_value_ack=True
+
+
+def dish_problems(dish, restaurant, diet: str, allergens: list[str], extra_allergens: list[str] | None = None) -> list[dict]:
+    """Every reason this user can't have this dish, as structured errors. Empty means it's allowed."""
+    problems = []
+    avoid = set(normalize_allergens(list(allergens) + list(extra_allergens or [])))
+    for allergen in sorted(avoid.intersection(dish.allergens)):
+        problems.append({"error": "ALLERGEN_CONFLICT", "dish": dish.id, "dish_name": dish.name, "allergen": allergen})
+    if not fits_diet(dish.veg_type, dish.jain_friendly, diet):
+        problems.append({"error": "DIET_CONFLICT", "dish": dish.id, "dish_name": dish.name,
+                         "diet": diet, "veg_type": dish.veg_type, "jain_friendly": dish.jain_friendly})
+    if restaurant is not None and not restaurant.is_open:
+        problems.append({"error": "RESTAURANT_CLOSED", "restaurant": restaurant.id, "restaurant_name": restaurant.name})
+    return problems
+
+
+# Rule 4: confirmation id
+def cart_hash(restaurant_id: str | None, lines: list[tuple[str, int, int]], total: int) -> str:
+    """A fingerprint of exactly what is in the cart: restaurant, each (dish, qty, price), total."""
+    payload = json.dumps({"restaurant": restaurant_id, "lines": sorted(lines), "total": total}, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+# Rule 6: injection
+def safe_description(restaurant) -> str | None:
+    """A description only if the seed scan passed it; flagged text never leaves the server."""
+    if restaurant.description_flagged:
+        return None
+    return restaurant.description
