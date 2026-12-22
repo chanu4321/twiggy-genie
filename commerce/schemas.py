@@ -85,3 +85,8 @@ class OrderSummary(BaseModel):
     expected_delivery_at: str
     timeline: list[dict]
     items: list[CartLine]
+
+
+class SearchResults(BaseModel):
+    restaurants: list[RestaurantResult]
+    count: int
