@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 from database import get_engine
 from commerce.errors import CommerceError
 from exceptions import commerce_error_handler, validation_error_handler
+from mcp_auth import BearerAuth
 from mcp_server import mcp
 from models import Dish, Restaurant
 from routes import api, commerce, eval_token, pages
@@ -60,5 +61,6 @@ def health():
         return {"status": "ok", "database": "error", "error": type(exc).__name__}
 
 
-# Mounted last: FastAPI's own routes match first, and /mcp falls through to the MCP app.
-app.mount("/", mcp_app)
+# Mounted last: FastAPI's own routes match first, and /mcp falls through to the MCP app,
+# behind the bearer-token check.
+app.mount("/", BearerAuth(mcp_app))
