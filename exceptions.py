@@ -12,3 +12,8 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         for err in exc.errors()
     ]
     return JSONResponse(status_code=400, content={"error": "INVALID_REQUEST", "fields": fields})
+
+
+async def commerce_error_handler(request: Request, exc):
+    """A guardrail or business-rule refusal, with its code and details."""
+    return JSONResponse(status_code=exc.http_status, content=exc.to_dict())

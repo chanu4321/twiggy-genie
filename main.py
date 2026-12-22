@@ -8,10 +8,11 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from database import get_engine
-from exceptions import validation_error_handler
+from commerce.errors import CommerceError
+from exceptions import commerce_error_handler, validation_error_handler
 from mcp_server import mcp
 from models import Dish, Restaurant
-from routes import api, eval_token, pages
+from routes import api, commerce, eval_token, pages
 
 # The MCP app answers POST /mcp. Stateless mode: every request stands alone,
 # which suits serverless functions where two requests can hit different instances.
@@ -38,10 +39,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_exception_handler(RequestValidationError, validation_error_handler)
+app.add_exception_handler(CommerceError, commerce_error_handler)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 app.include_router(pages.router)
 app.include_router(api.router)
+app.include_router(commerce.router)
 app.include_router(eval_token.router)
 
 
