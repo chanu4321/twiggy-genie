@@ -1,7 +1,7 @@
 """Check the live site end to end: health, eval token, sign up, profile, ordering, and /mcp.
 
 Run: python -m scripts.smoke https://twiggy-genie-rosy.vercel.app
-Exits with status 1 if any check fails. Creates one eval user, one smoke-test user and one cancelled order per run.
+Exits with status 1 if any check fails. Creates one eval user, one smoke-test user and two cancelled orders per run.
 """
 
 import secrets
@@ -101,6 +101,22 @@ def main(base: str) -> int:
                                    "arguments": {"veg_only": True, "max_price": 300, "max_eta_min": 30}})
         count = found.get("result", {}).get("structuredContent", {}).get("count", 0)
         check("/mcp search finds veg under Rs 300 within 30 min", count > 0, str(found)[:200])
+
+        def tool(name: str, **arguments) -> dict:
+            result = rpc("tools/call", {"name": name, "arguments": arguments}).get("result", {})
+            return {"is_error": result.get("isError", False), **(result.get("structuredContent") or {})}
+
+        tool("clear_cart")
+        restaurants = found.get("result", {}).get("structuredContent", {}).get("restaurants", [])
+        menu = tool("get_menu", restaurant_id=restaurants[0]["id"], max_price=300) if restaurants else {}
+        dishes = menu.get("dishes", [])
+        added = tool("add_to_cart", dish_id=dishes[0]["id"]) if dishes else {"is_error": True}
+        preview = tool("preview_order") if not added["is_error"] else {"is_error": True}
+        order = tool("place_order", confirmation_id=preview.get("confirmation_id", "")) if not preview["is_error"] else {}
+        check("/mcp orders end to end: menu, add, preview, place", order.get("status") == "PLACED", str(order)[:200])
+        if order.get("order_id"):
+            cancelled = tool("cancel_order", order_id=order["order_id"], reason="smoke test")
+            check("/mcp cancels the order", cancelled.get("status") == "CANCELLED", str(cancelled)[:200])
 
         placed = rpc("tools/call", {"name": "place_order", "arguments": {"confirmation_id": "made-up"}})
         result = placed.get("result", {})
