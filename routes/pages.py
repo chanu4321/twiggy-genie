@@ -14,6 +14,7 @@ from auth import (
     hash_password,
     issue_api_token,
     optional_user,
+    password_too_long,
     start_login_session,
     verify_password,
 )
@@ -67,6 +68,8 @@ def signup(
         error = "Enter a valid email."
     elif len(password) < 8:
         error = "Use a password of at least 8 characters."
+    elif password_too_long(password):
+        error = "Use a password of at most 72 characters."
     elif city_name is None:
         error = "Pick one of the cities Twiggy delivers to."
     elif session.exec(select(User).where(User.email == email)).first():

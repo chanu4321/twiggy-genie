@@ -31,6 +31,18 @@ def test_short_password_is_refused():
     assert r.status_code == 400
 
 
+def test_password_over_72_bytes_is_refused_not_a_crash():
+    r = TestClient(app).post("/signup", data={"email": "long@example.com", "password": "a" * 73, "city": "Delhi"})
+    assert r.status_code == 400
+    assert "72" in r.text
+
+
+def test_login_with_a_very_long_password_is_just_wrong(make_user):
+    _, email = make_user()
+    r = TestClient(app).post("/login", data={"email": email, "password": "a" * 100})
+    assert r.status_code == 401
+
+
 def test_login_with_wrong_password_fails(make_user):
     _, email = make_user()
     r = TestClient(app).post("/login", data={"email": email, "password": "wrong-password"})

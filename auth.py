@@ -19,12 +19,21 @@ SESSION_COOKIE = "twiggy_session"
 SESSION_DAYS = 30
 
 
+# bcrypt only reads the first 72 bytes of a password, and bcrypt 5 raises an error past that,
+# so sign-up refuses longer passwords and login treats them as wrong.
+MAX_PASSWORD_BYTES = 72
+
+
+def password_too_long(password: str) -> bool:
+    return len(password.encode()) > MAX_PASSWORD_BYTES
+
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
-    if not password_hash:
+    if not password_hash or password_too_long(password):
         return False
     return bcrypt.checkpw(password.encode(), password_hash.encode())
 
