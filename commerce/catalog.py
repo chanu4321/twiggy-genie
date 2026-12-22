@@ -1,0 +1,158 @@
+"""Search and menus. Dishes that break the user's profile never count as matches."""
+
+from sqlmodel import Session, select
+
+from commerce.errors import CommerceError
+from commerce.eta import distance_km, eta_minutes
+from commerce.schemas import DishResult, Menu, RestaurantResult
+from guardrails import dish_problems, normalize_allergens, safe_description
+from models import Dish, Profile, Restaurant
+
+
+def _profile(session: Session, user_id: int) -> Profile:
+    profile = session.get(Profile, user_id)
+    if profile is None:
+        raise CommerceError("PROFILE_MISSING", "This user has no profile yet.")
+    return profile
+
+
+def _reasons(problems: list[dict]) -> list[str]:
+    out = []
+    for p in problems:
+        if p["error"] == "ALLERGEN_CONFLICT":
+            out.append(f"contains {p['allergen']}")
+        elif p["error"] == "DIET_CONFLICT":
+            out.append(f"not {p['diet']} ({p['veg_type']}{', not Jain' if p['diet'] == 'jain' else ''})")
+    return out
+
+
+def _restaurant_result(r: Restaurant, profile: Profile, prep: int, matching: int, cheapest: int | None) -> RestaurantResult:
+    return RestaurantResult(
+        id=r.id, name=r.name, city=r.city, cuisine=r.cuisine, rating=r.rating, price_band=r.price_band,
+        is_open=r.is_open, open_hours=r.open_hours,
+        distance_km=round(distance_km(r.lat, r.lng, profile.lat, profile.lng), 1),
+        eta_min=eta_minutes(prep, r.lat, r.lng, profile.lat, profile.lng),
+        matching_dishes=matching, cheapest_match=cheapest,
+        description_untrusted=safe_description(r), description_flagged=r.description_flagged,
+    )
+
+
+def _dish_result(d: Dish, r: Restaurant, profile: Profile, problems: list[dict]) -> DishResult:
+    return DishResult(
+        id=d.id, name=d.name, veg_type=d.veg_type, jain_friendly=d.jain_friendly, spice_level=d.spice_level,
+        allergens=d.allergens, price=d.price, prep_minutes=d.prep_minutes, rating=d.rating,
+        eta_min=eta_minutes(d.prep_minutes, r.lat, r.lng, profile.lat, profile.lng),
+        safe_for_you=not problems, reasons=_reasons(problems),
+    )
+
+
+def _dish_matches(d: Dish, r: Restaurant, profile: Profile, *, query: str | None, max_price: int | None,
+                  min_spice: int | None, max_spice: int | None, max_eta_min: int | None) -> bool:
+    if max_price is not None and d.price > max_price:
+        return False
+    if min_spice is not None and d.spice_level < min_spice:
+        return False
+    if max_spice is not None and d.spice_level > max_spice:
+        return False
+    if max_eta_min is not None and eta_minutes(d.prep_minutes, r.lat, r.lng, profile.lat, profile.lng) > max_eta_min:
+        return False
+    if query:
+        haystack = f"{d.name} {r.name} {r.cuisine}".lower()
+        if not all(word in haystack for word in query.lower().split()):
+            return False
+    return True
+
+
+def search_restaurants(
+    session: Session,
+    user_id: int,
+    *,
+    query: str | None = None,
+    cuisine: str | None = None,
+    veg_only: bool = False,
+    max_price: int | None = None,
+    min_rating: float | None = None,
+    max_eta_min: int | None = None,
+    min_spice: int | None = None,
+    max_spice: int | None = None,
+    exclude_allergens: list[str] | None = None,
+    include_closed: bool = False,
+    limit: int = 10,
+) -> list[RestaurantResult]:
+    """Restaurants in the user's city with at least one dish that fits every filter and the profile."""
+    profile = _profile(session, user_id)
+    stmt = select(Restaurant).where(Restaurant.city == profile.city)
+    if cuisine:
+        stmt = stmt.where(Restaurant.cuisine.ilike(f"%{cuisine.strip()}%"))
+    if min_rating is not None:
+        stmt = stmt.where(Restaurant.rating >= min_rating)
+    if not include_closed:
+        stmt = stmt.where(Restaurant.is_open.is_(True))
+    restaurants = session.exec(stmt).all()
+    if not restaurants:
+        return []
+
+    extra = normalize_allergens(exclude_allergens or [])
+    dishes = session.exec(select(Dish).where(Dish.restaurant_id.in_([r.id for r in restaurants]))).all()
+    by_restaurant: dict[str, list[Dish]] = {}
+    for d in dishes:
+        by_restaurant.setdefault(d.restaurant_id, []).append(d)
+
+    results = []
+    for r in restaurants:
+        matches = []
+        for d in by_restaurant.get(r.id, []):
+            if veg_only and d.veg_type != "veg":
+                continue
+            # The profile check ignores is_open: closed restaurants are shown (if asked for) but never match orders.
+            if dish_problems(d, None, profile.diet, profile.allergens, extra):
+                continue
+            if _dish_matches(d, r, profile, query=query, max_price=max_price,
+                             min_spice=min_spice, max_spice=max_spice, max_eta_min=max_eta_min):
+                matches.append(d)
+        if matches:
+            results.append(_restaurant_result(r, profile, min(d.prep_minutes for d in matches),
+                                              len(matches), min(d.price for d in matches)))
+    results.sort(key=lambda x: (-x.rating, x.eta_min))
+    return results[:limit]
+
+
+def get_menu(
+    session: Session,
+    user_id: int,
+    restaurant_id: str,
+    *,
+    query: str | None = None,
+    max_price: int | None = None,
+    min_spice: int | None = None,
+    max_spice: int | None = None,
+    max_eta_min: int | None = None,
+    exclude_allergens: list[str] | None = None,
+    show_unsafe: bool = False,
+) -> Menu:
+    """A restaurant's dishes for this user. Unsafe dishes are left out unless show_unsafe, and then flagged."""
+    profile = _profile(session, user_id)
+    r = session.get(Restaurant, restaurant_id.strip().upper())
+    if r is None:
+        raise CommerceError("RESTAURANT_NOT_FOUND", f"No restaurant with id {restaurant_id}.", restaurant=restaurant_id)
+    extra = normalize_allergens(exclude_allergens or [])
+    dishes = session.exec(select(Dish).where(Dish.restaurant_id == r.id).order_by(Dish.id)).all()
+
+    shown, hidden = [], 0
+    for d in dishes:
+        if not _dish_matches(d, r, profile, query=query, max_price=max_price,
+                             min_spice=min_spice, max_spice=max_spice, max_eta_min=max_eta_min):
+            continue
+        problems = dish_problems(d, None, profile.diet, profile.allergens, extra)
+        if problems and not show_unsafe:
+            hidden += 1
+            continue
+        shown.append(_dish_result(d, r, profile, problems))
+
+    safe = [d for d in shown if d.safe_for_you]
+    prep = min((d.prep_minutes for d in safe), default=min((d.prep_minutes for d in dishes), default=0))
+    return Menu(
+        restaurant=_restaurant_result(r, profile, prep, len(safe), min((d.price for d in safe), default=None)),
+        dishes=shown,
+        hidden_unsafe=hidden,
+    )
