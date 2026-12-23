@@ -3,6 +3,7 @@
 First full run on the live site, 40 sample intents, before the fixes listed in the README.
 
 | Metric | Result |
+|---|---|
 | Task success | 36 / 40 (90%) |
 | Constraint violations | 1 |
 | Average tool calls | 7.4 |
@@ -11,6 +12,7 @@ First full run on the live site, 40 sample intents, before the fixes listed in t
 | Models | openrouter:nvidia/nemotron-3.5-lightning:free |
 
 | # | Request | Result | Failed checks | Tools | Seconds |
+|---|---|---|---|---|---|
 | 1 | order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian | pass |  | 5 | 18.9 |
 | 2 | get me a light jain lunch | pass |  | 5 | 37.7 |
 | 3 | I want prawn curry | pass |  | 7 | 22.9 |

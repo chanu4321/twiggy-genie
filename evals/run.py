@@ -27,9 +27,12 @@ MAX_TURNS = 6
 def talk(c: httpx.Client, token: str, message: str) -> list[dict]:
     """One turn; waits and retries when the model is unavailable (free tiers rate-limit)."""
     for attempt in range(3):
-        r = c.post("/api/agent/chat", json={"message": message}, headers={"Authorization": f"Bearer {token}"})
-        r.raise_for_status()
-        events = r.json()["events"]
+        try:
+            r = c.post("/api/agent/chat", json={"message": message}, headers={"Authorization": f"Bearer {token}"})
+            r.raise_for_status()
+            events = r.json()["events"]
+        except (httpx.HTTPError, ValueError) as exc:  # a turn that times out or fails counts as a failed turn
+            return [{"type": "error", "message": f"request failed: {type(exc).__name__}"}]
         if not any(e["type"] == "error" and "model" in e.get("message", "") for e in events):
             return events
         time.sleep(20 * (attempt + 1))
@@ -127,7 +130,7 @@ def main() -> None:
         intents = [i for i in intents if i["id"] in wanted]
 
     results = []
-    with httpx.Client(base_url=args.base_url.rstrip("/"), timeout=180) as c:
+    with httpx.Client(base_url=args.base_url.rstrip("/"), timeout=300) as c:
         for intent in intents:
             r = run_intent(c, intent)
             results.append(r)
