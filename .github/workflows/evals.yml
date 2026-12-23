@@ -1,0 +1,30 @@
+name: Evals
+
+# Runs Genie on the sample intents against the live site and saves the scored results.
+# Manual only: each run uses the free model quotas.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated intent ids (empty = all)"
+        required: false
+        default: ""
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app --only "${{ inputs.only }}"
+      - run: cat evals/results.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: evals/results.*
