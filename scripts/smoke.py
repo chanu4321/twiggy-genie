@@ -86,6 +86,13 @@ def main(base: str) -> int:
         check("Genie answers with the real model", r.status_code == 200 and bool(said.strip()),
               f"{r.status_code} {r.text[:300]}")
 
+        r = c.post("/genie/chat", json={"message": "show me veg options under 300 that come in 30 minutes"}, timeout=120)
+        events = [json.loads(line[6:]) for line in r.text.split("\n\n") if line.startswith("data: ")]
+        used = [e["name"] for e in events if e.get("type") == "tool"]
+        model = next((e.get("model") for e in events if e.get("type") == "done"), None)
+        print(f"      Genie used {used} with {model}")
+        check("Genie searches with the MCP tools", "search_restaurants" in used, str(events)[:400])
+
         r = c.post("/mcp", headers=MCP_HEADERS, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         check("/mcp without a token is 401", r.status_code == 401, str(r.status_code))
 

@@ -191,6 +191,7 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                     *history, new_messages[0]]
 
         finished = failed = False
+        model_used = None
         for step in range(MAX_STEPS):
             choice = {"type": "function", "function": {"name": "note_constraints"}} if step == 0 else "auto"
             reply = None
@@ -218,6 +219,7 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                 failed = True
                 break
 
+            model_used = reply.model
             assistant = {"role": "assistant", "content": reply.content}
             if reply.tool_calls:
                 assistant["tool_calls"] = reply.tool_calls
@@ -286,4 +288,4 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
             new_messages.append({"role": "assistant", "content": note})
 
     await to_thread.run_sync(memory.save, user_id, new_messages)
-    yield _event("done")
+    yield _event("done", model=model_used)
