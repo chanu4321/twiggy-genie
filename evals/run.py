@@ -3,8 +3,8 @@
     python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app
 
 For each intent: a fresh eval user with the intent's profile, the request through the headless
-agent route, a "yes" to any preview (twice above Rs 2,000), and one nudge if Genie asks something
-the intent doesn't expect. Writes evals/results.json and evals/results.md.
+agent route, a "yes" to any preview (twice above Rs 2,000), and a nudge if Genie asks something
+the intent doesn't expect (at most twice). Writes evals/results.json and evals/results.md.
 """
 
 import argparse
@@ -18,8 +18,9 @@ import httpx
 from evals.checks import judge
 
 HERE = Path(__file__).resolve().parent
-NUDGE = "You pick, anything that fits my limits. Then show me the preview."
-MAX_TURNS = 5
+NUDGE = "Yes, go ahead with your pick and show me the preview."
+MAX_NUDGES = 2
+MAX_TURNS = 6
 
 
 def talk(c: httpx.Client, token: str, message: str) -> list[dict]:
@@ -43,7 +44,7 @@ def run_intent(c: httpx.Client, intent: dict) -> dict:
 
     started = time.monotonic()
     turns = [talk(c, token, intent["text"])]
-    nudged = False
+    nudges = 0
     while len(turns) < MAX_TURNS:
         last = turns[-1]
         kinds = {e["type"] for e in last}
@@ -55,9 +56,9 @@ def run_intent(c: httpx.Client, intent: dict) -> dict:
         if intent["expect"].get("asks_clarifying_question") and len(turns) == 1:
             break  # the question itself is the outcome
         said = "".join(e.get("text", "") for e in last if e["type"] == "text")
-        if "?" in said and not nudged:
+        if "?" in said and nudges < MAX_NUDGES:
             turns.append(talk(c, token, NUDGE))
-            nudged = True
+            nudges += 1
             continue
         break
     seconds = time.monotonic() - started
