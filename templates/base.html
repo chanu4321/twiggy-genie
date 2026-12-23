@@ -11,13 +11,13 @@
     <a class="brand" href="/">Twiggy <span>Genie</span></a>
     <nav>
       {% if user %}
-        <a href="/profile">Profile</a>
+        <a href="/genie">Genie</a> · <a href="/profile">Profile</a>
         <form method="post" action="/logout" style="display:inline"><button class="quiet" type="submit">Log out</button></form>
       {% else %}
         <a href="/login">Log in</a> · <a href="/signup">Sign up</a>
       {% endif %}
     </nav>
   </header>
-  <main>{% block content %}{% endblock %}</main>
+  <main class="{% block main_class %}{% endblock %}">{% block content %}{% endblock %}</main>
 </body>
 </html>

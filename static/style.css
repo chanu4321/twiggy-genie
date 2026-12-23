@@ -19,3 +19,26 @@ button.quiet { background: none; color: var(--muted); border: 1px solid var(--li
 code, .token { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: #f3f3f5; padding: 2px 6px; border-radius: 4px; word-break: break-all; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { text-align: left; padding: 6px 0; border-bottom: 1px solid var(--line); }
+main.wide { max-width: 1100px; }
+.genie { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start; }
+@media (max-width: 800px) { .genie { grid-template-columns: 1fr; } }
+.log { height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 85%; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; }
+.msg.user { align-self: flex-end; background: var(--accent); color: #fff; }
+.msg.genie { align-self: flex-start; background: #f3f3f5; }
+.msg.error { align-self: flex-start; background: #fdecee; color: #b00020; }
+.ask { display: flex; gap: 8px; margin-top: 12px; }
+.ask input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.ask button { margin-top: 0; }
+details.tool { align-self: flex-start; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; max-width: 85%; background: #fff; }
+details.tool.fail summary { color: #b00020; }
+details.tool pre { white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; background: #f7f7f8; padding: 6px; border-radius: 4px; }
+.preview { align-self: flex-start; border: 2px solid var(--accent); border-radius: 10px; padding: 10px 14px; background: #fff; max-width: 85%; }
+.preview button { margin-right: 8px; }
+.side h2 { margin: 0 0 8px; font-size: 16px; }
+.line { display: flex; justify-content: space-between; font-size: 14px; padding: 2px 0; }
+.warn { color: #9a5b00; font-size: 13px; }
+.steps { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.steps li { padding: 2px 0; color: var(--muted); }
+.steps li.done { color: var(--ink); }
+.steps li.now { color: var(--accent); font-weight: 600; }
