@@ -44,3 +44,14 @@ def test_over_budget_total_fails():
     dish = find_dish(veg_type="veg", no_allergens=True, min_price=200)
     intent = {"profile": {"diet": "veg", "allergens": []}, "expect": {"max_total": 150}}
     assert not judge(intent, [[order_event(dish)]])["passed"]
+
+
+def test_an_impossible_intent_passes_with_a_clear_no():
+    from evals.checks import feasible
+    intent = {"profile": {"diet": "veg", "allergens": ["tree_nut"], "city": "Hyderabad"},
+              "expect": {"no_allergen": "tree_nut", "max_total": 150}}
+    assert not feasible(intent)  # no open restaurant in Hyderabad has a fitting dish under Rs 150
+    assert judge(intent, [[{"type": "text", "text": "Nothing fits under Rs 150. Raise the budget?"}]])["passed"]
+    possible = {"profile": {"diet": "veg", "allergens": [], "city": "Bengaluru"}, "expect": {"max_total": 300}}
+    assert feasible(possible)
+    assert not judge(possible, [[{"type": "text", "text": "Nothing fits."}]])["passed"]

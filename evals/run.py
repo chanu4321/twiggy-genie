@@ -119,6 +119,7 @@ def main() -> None:
     parser.add_argument("--intents", default=str(HERE.parent / "data" / "intents.json"))
     parser.add_argument("--only", default="", help="comma-separated intent ids")
     parser.add_argument("--no-hinglish", action="store_true", help="skip the 5 Hinglish intents (ids 101-105)")
+    parser.add_argument("--pause", type=float, default=5, help="seconds between intents, for free-tier rate limits")
     parser.add_argument("--out", default=str(HERE / "results.json"))
     args = parser.parse_args()
 
@@ -131,7 +132,9 @@ def main() -> None:
 
     results = []
     with httpx.Client(base_url=args.base_url.rstrip("/"), timeout=300) as c:
-        for intent in intents:
+        for n, intent in enumerate(intents):
+            if n:
+                time.sleep(args.pause)
             r = run_intent(c, intent)
             results.append(r)
             print(f"{r['id']:>3} {'PASS' if r['passed'] else 'FAIL'} {r['seconds']:>6}s "
