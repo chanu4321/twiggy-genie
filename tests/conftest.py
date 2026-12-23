@@ -8,6 +8,7 @@ import uuid
 
 import pytest
 
+os.environ["GENIE_WEATHER"] = "off"  # no network calls from tests
 os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/twiggy_test"
 )
