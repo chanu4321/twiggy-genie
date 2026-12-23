@@ -68,9 +68,14 @@ def system_prompt(profile: dict, constraints: dict, pending: dict | None, usual:
         "How to work:",
         "- Call note_constraints first, then follow its decision.",
         "- To order: search_restaurants, get_menu, add_to_cart, then preview_order.",
-        "- Search with one or two key words (e.g. 'paneer' or 'thali') and the filters. 'Around Rs 300' means",
-        "  up to about Rs 350. If a search finds nothing, loosen it once (fewer words, higher price) and then",
-        "  offer the closest options you found. Never repeat the same search.",
+        "- Search with one or two dish words (e.g. 'paneer' or 'thali') and the filters. Spicy means min_spice 3,",
+        "  mild means max_spice 2; never put spice, 'veg' or meal words in the query. 'Around Rs 300' means up",
+        "  to about Rs 350. If a search finds nothing, loosen it once (fewer words, higher price) and then offer",
+        "  the closest options you found. Never repeat a search.",
+        "- If a search says the dishes clash with the profile (blocked_by_profile), tell the user why and offer",
+        "  a safe alternative; don't keep searching for the blocked dish.",
+        "- 'For 10 people' or '10 biryanis' is a quantity: use add_to_cart's quantity.",
+        "- Once you've found a dish that fits, add it and call preview_order; don't keep browsing.",
         "- After preview_order, list the items, total and ETA in two short lines and ask the user to confirm.",
         "  You cannot place orders: the app places it when the user says yes or taps Confirm.",
         "- The server refuses unsafe dishes with errors like ALLERGEN_CONFLICT. Explain the refusal and",
@@ -196,9 +201,14 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
         finished = failed = False
         model_used, tokens = None, [0, 0]
         seen_calls: dict[str, dict] = {}
+        last_found: list[dict] = []  # restaurants from the last search that found any
         for step in range(MAX_STEPS):
             choice = {"type": "function", "function": {"name": "note_constraints"}} if step == 0 else "auto"
-            step_tools = tools if step < MAX_STEPS - 1 else []  # last step: answer with what was found
+            last_step = step == MAX_STEPS - 1
+            step_tools = [] if last_step else tools  # last step: answer with what was found
+            if last_step:
+                messages.append({"role": "system", "content": "No more tools. Answer the user now in plain text: "
+                                 "what you found, or why nothing fits, and one option they can say yes to."})
             reply = None
             try:
                 try:
@@ -285,6 +295,8 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                     if pending:  # the cart changed, so the old preview can't be placed any more
                         pending = None
                         await to_thread.run_sync(lambda: memory.set_state(user_id, pending_preview=None))
+                if not is_error and name == "search_restaurants" and output.get("restaurants"):
+                    last_found = output["restaurants"]
                 if not is_error and name == "preview_order":
                     pending = {"confirmation_id": output["confirmation_id"], "total": output["total"],
                                "needs_high_value_ack": output["needs_high_value_ack"], "first_yes": False}
@@ -296,8 +308,14 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                 messages.append(tool_msg)
                 new_messages.append(tool_msg)
 
-        if not finished and not failed and not any(m["role"] == "assistant" and m.get("content") for m in new_messages[1:]):
-            note = "I couldn't finish that in one go. Could you say it a little differently?"
+        if not failed and not any(m["role"] == "assistant" and m.get("content") for m in new_messages[1:]):
+            # The model said nothing: answer from what the tools found, so the user is never left with silence.
+            if last_found:
+                names = "; ".join(f"{r['name']} (from Rs {r['cheapest_match']}, about {r['eta_min']} min)"
+                                  for r in last_found[:3])
+                note = f"Here's what I found: {names}. Which one should I open?"
+            else:
+                note = "I couldn't find anything that fits all of that. Could you loosen one thing, like the price or the time?"
             yield _event("text", text=note)
             new_messages.append({"role": "assistant", "content": note})
 

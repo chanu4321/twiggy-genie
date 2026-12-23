@@ -298,3 +298,15 @@ def test_headless_agent_route_takes_a_bearer_token(client, model):
     assert client.post("/api/agent/chat", json={"message": "hi"}).status_code == 401
     r = client.post("/api/agent/chat", json={"message": "hi"}, headers={"Authorization": f"Bearer {token}"})
     assert [e["type"] for e in r.json()["events"]] == ["text", "done"]
+
+
+def test_silent_model_still_gets_an_answer_from_the_last_search(make_user, model, monkeypatch):
+    monkeypatch.setattr(agent, "MAX_STEPS", 3)
+    model(
+        Reply("", [call("note_constraints", intent="order_food", dish="paneer")], "test"),
+        Reply("", [call("search_restaurants", query="paneer")], "test"),
+        Reply("", [], "test"),  # the model says nothing on its last step
+    )
+    events = chat(user(make_user), "paneer")
+    text = "".join(e["text"] for e in of(events, "text"))
+    assert text.startswith("Here's what I found:") and "Which one" in text
