@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from auth import optional_user, require_user
+from auth import optional_user, require_user, token_user
 from commerce import orders as order_service
 from commerce.cart import cart_view
 from commerce.errors import CommerceError
@@ -67,6 +67,13 @@ async def genie_chat(body: ChatIn, user: User = Depends(require_user)):
             yield _sse({"type": "error", "message": "Something went wrong on our side.", "detail": type(exc).__name__})
             yield _sse({"type": "done"})
     return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+@router.post("/api/agent/chat")
+async def agent_chat(body: ChatIn, user: User = Depends(token_user)):
+    """Genie without the page, for the eval script: the same turn, with a bearer token, all events at once."""
+    events = [event async for event in run_turn(user.id, body.message, confirm_id=body.confirm_id)]
+    return {"events": events}
 
 
 @router.post("/genie/clear")

@@ -290,3 +290,11 @@ def test_repeating_a_search_in_one_turn_reuses_the_first_answer(make_user, model
     )
     tools = of(chat(user(make_user), "paneer"), "tool")
     assert "note" not in tools[1]["output"] and "Same call" in tools[2]["output"]["note"]
+
+
+def test_headless_agent_route_takes_a_bearer_token(client, model):
+    model(Reply("Hi!", [], "test"))
+    token = client.post("/api/eval/token", json={"diet": "veg", "allergens": [], "city": "Pune"}).json()["token"]
+    assert client.post("/api/agent/chat", json={"message": "hi"}).status_code == 401
+    r = client.post("/api/agent/chat", json={"message": "hi"}, headers={"Authorization": f"Bearer {token}"})
+    assert [e["type"] for e in r.json()["events"]] == ["text", "done"]

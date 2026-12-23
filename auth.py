@@ -100,3 +100,13 @@ def require_user(user: User | None = Depends(optional_user)) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="Log in first")
     return user
+
+
+def token_user(request: Request, session: Session = Depends(get_session)) -> User:
+    """Dependency: the user of an API token sent as 'Authorization: Bearer <token>', or 401.
+    Used by the headless agent route that the eval script calls."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    user = user_from_api_token(session, token.strip()) if scheme.lower() == "bearer" and token.strip() else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="Send 'Authorization: Bearer <token>'")
+    return user
