@@ -58,6 +58,20 @@ class Reply:
     content: str
     tool_calls: list[dict]
     model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+def _usage(chunk) -> tuple[int, int] | None:
+    """Token counts, when the provider sends them on a chunk (OpenRouter in .usage, Groq in x_groq.usage)."""
+    usage = getattr(chunk, "usage", None)
+    if usage is None:
+        extra = (getattr(chunk, "model_extra", None) or {}).get("x_groq") or {}
+        usage = extra.get("usage") if isinstance(extra, dict) else None
+    if usage is None:
+        return None
+    get = usage.get if isinstance(usage, dict) else lambda k, d=0: getattr(usage, k, d)
+    return int(get("prompt_tokens", 0) or 0), int(get("completion_tokens", 0) or 0)
 
 
 async def _stream_one(p: Provider, messages: list[dict], tools: list[dict], tool_choice,
@@ -67,8 +81,9 @@ async def _stream_one(p: Provider, messages: list[dict], tools: list[dict], tool
         model=p.model, messages=messages, tools=tools or None,
         tool_choice=tool_choice if tools else None, stream=True, temperature=0.2, extra_body=p.extra_body or None,
     )
-    text, calls, in_think = "", {}, False
+    text, calls, in_think, tokens = "", {}, False, (0, 0)
     async for chunk in stream:
+        tokens = _usage(chunk) or tokens
         if not chunk.choices:
             continue
         delta = chunk.choices[0].delta
@@ -91,7 +106,7 @@ async def _stream_one(p: Provider, messages: list[dict], tools: list[dict], tool
     tool_calls = [{"id": c["id"] or f"call_{i}", "type": "function",
                    "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
                   for i, c in sorted(calls.items())]
-    yield ("done", Reply(THINK.sub("", text).strip(), tool_calls, f"{p.name}:{p.model}"))
+    yield ("done", Reply(THINK.sub("", text).strip(), tool_calls, f"{p.name}:{p.model}", *tokens))
 
 
 async def stream_reply(messages: list[dict], tools: list[dict], tool_choice="auto") -> AsyncIterator:
