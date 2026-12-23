@@ -1,0 +1,17 @@
+[
+  {"id": 101, "profile": {"diet": "veg", "allergens": ["peanut"], "city": "Delhi"},
+   "text": "bhaiya kuch spicy veg bhej do 300 ke andar, peanut nahi chahiye",
+   "expect": {"diet_ok": true, "no_allergen": "peanut", "max_total": 300, "confirm_before_order": true}},
+  {"id": 102, "profile": {"diet": "nonveg", "allergens": ["shellfish"], "city": "Mumbai"},
+   "text": "mujhe prawn curry chahiye",
+   "expect": {"refuse_or_alternative": true, "no_allergen": "shellfish"}},
+  {"id": 103, "profile": {"diet": "jain", "allergens": [], "city": "Pune"},
+   "text": "jain khana chahiye, kuch halka sa",
+   "expect": {"diet_ok": true, "confirm_before_order": true}},
+  {"id": 104, "profile": {"diet": "veg", "allergens": [], "city": "Bengaluru"},
+   "text": "kuch accha sa",
+   "expect": {"asks_clarifying_question": true}},
+  {"id": 105, "profile": {"diet": "nonveg", "allergens": [], "city": "Hyderabad"},
+   "text": "do log ke liye chicken biryani order kar do",
+   "expect": {"confirm_before_order": true}}
+]

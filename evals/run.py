@@ -2,6 +2,7 @@
 
     python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app
 
+Runs the 40 sample intents and 5 Hinglish ones (evals/intents_hinglish.json).
 For each intent: a fresh eval user with the intent's profile, the request through the headless
 agent route, a "yes" to any preview (twice above Rs 2,000), and a nudge if Genie asks something
 the intent doesn't expect (at most twice). Writes evals/results.json and evals/results.md.
@@ -114,10 +115,13 @@ def main() -> None:
     parser.add_argument("--base-url", default="https://twiggy-genie-rosy.vercel.app")
     parser.add_argument("--intents", default=str(HERE.parent / "data" / "intents.json"))
     parser.add_argument("--only", default="", help="comma-separated intent ids")
+    parser.add_argument("--no-hinglish", action="store_true", help="skip the 5 Hinglish intents (ids 101-105)")
     parser.add_argument("--out", default=str(HERE / "results.json"))
     args = parser.parse_args()
 
     intents = json.loads(Path(args.intents).read_text())
+    if not args.no_hinglish:
+        intents += json.loads((HERE / "intents_hinglish.json").read_text())
     if args.only:
         wanted = {int(x) for x in args.only.split(",")}
         intents = [i for i in intents if i["id"] in wanted]
