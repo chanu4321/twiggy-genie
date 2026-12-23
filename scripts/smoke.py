@@ -7,6 +7,7 @@ Exits with status 1 if any check fails. Creates one eval user, one smoke-test us
 import json
 import secrets
 import sys
+import time
 
 import httpx
 
@@ -91,6 +92,13 @@ def main(base: str) -> int:
         used = [e["name"] for e in events if e.get("type") == "tool"]
         model = next((e.get("model") for e in events if e.get("type") == "done"), None)
         print(f"      Genie used {used} with {model}")
+        for e in events:
+            if e.get("type") == "tool":
+                out = e.get("output") or {}
+                summary = {k: out[k] for k in ("count", "hint", "error", "decision", "note") if k in out}
+                print(f"        {e['name']} {json.dumps(e.get('input'))[:160]} -> {summary} {e.get('ms')} ms")
+        said = "".join(e.get("text", "") for e in events if e.get("type") == "text")
+        print(f"        reply: {said[:200]!r}")
         check("Genie searches with the MCP tools", "search_restaurants" in used, str(events)[:400])
 
         r = c.post("/mcp", headers=MCP_HEADERS, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -111,8 +119,10 @@ def main(base: str) -> int:
                     "preview_order", "place_order", "track_order", "cancel_order"}
         check("/mcp lists the 8 tools", required <= names, str(sorted(names)))
 
+        started = time.monotonic()
         found = rpc("tools/call", {"name": "search_restaurants",
                                    "arguments": {"veg_only": True, "max_price": 300, "max_eta_min": 30}})
+        print(f"      /mcp search took {time.monotonic() - started:.2f} s")
         count = found.get("result", {}).get("structuredContent", {}).get("count", 0)
         check("/mcp search finds veg under Rs 300 within 30 min", count > 0, str(found)[:200])
 
