@@ -22,6 +22,8 @@ class Constraints(BaseModel):
     max_price: int | None = Field(default=None, ge=0, description="Budget for the whole order, in rupees")
     max_eta_min: int | None = Field(default=None, ge=1, description="How soon they want it, in minutes")
     spice: Literal["mild", "medium", "hot"] | None = None
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] | None = Field(
+        default=None, description="A diet they named in this message, e.g. 'jain food'")
     quantity: int | None = Field(default=None, ge=1, le=20)
     swap_out: str | None = Field(default=None, description="An item in the cart they want replaced")
     wants_usual: bool = Field(default=False, description="They asked for their usual or a past order")
@@ -45,9 +47,10 @@ def read_constraints(args: dict) -> tuple[Constraints, list[str]]:
 
 
 def decide(c: Constraints, cart_empty: bool = False) -> dict:
-    """Ask when a food order has nothing to search on, or a cart edit has no cart; act otherwise."""
+    """Ask when a food order has nothing to search on, or a cart edit has no cart; act otherwise.
+    A diet or an allergen counts as something to search on: "jain food, gluten free" can be searched."""
     if c.intent == "order_food" and not c.wants_usual and not any(
-        [c.dish, c.cuisine, c.mood, c.spice, c.max_price, c.max_eta_min]
+        [c.dish, c.cuisine, c.mood, c.spice, c.max_price, c.max_eta_min, c.diet, c.avoid_allergens]
     ):
         return {"decision": "ask",
                 "instruction": "Ask one short question: what they feel like, or a cuisine. Don't search yet."}

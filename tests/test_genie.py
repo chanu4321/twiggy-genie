@@ -347,3 +347,18 @@ def test_an_ask_decision_takes_the_tools_away_for_the_next_step(make_user, model
     )
     chat(user(make_user), "something nice")
     assert scripted.seen_tools[1] == set()
+
+
+def test_a_diet_or_allergen_alone_is_enough_to_search():
+    assert decide(Constraints(intent="order_food", diet="jain", avoid_allergens=["gluten"]))["decision"] == "act"
+
+
+def test_the_model_gets_a_slimmer_search_result():
+    out = {"restaurants": [{"id": f"R{i}", "name": "X", "cuisine": "c", "rating": 4, "is_open": True, "eta_min": 30,
+                            "matching_dishes": 1, "cheapest_match": 100, "description_untrusted": None,
+                            "city": "Pune", "open_hours": "9-5", "distance_km": 2.0, "price_band": 1,
+                            "top_dishes": [{"id": "D1", "name": "d", "price": 100, "eta_min": 30, "veg_type": "veg",
+                                            "spice_level": 2}]} for i in range(10)], "count": 10}
+    slim = agent.for_model("search_restaurants", out)
+    assert len(slim["restaurants"]) == 6 and "open_hours" not in slim["restaurants"][0]
+    assert slim["restaurants"][0]["top_dishes"] == [{"id": "D1", "name": "d", "price": 100, "eta_min": 30}]

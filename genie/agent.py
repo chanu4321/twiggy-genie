@@ -119,6 +119,31 @@ def _tool_text(result) -> str:
     return text[:MAX_TOOL_TEXT]
 
 
+RESTAURANT_KEEP = ("id", "name", "cuisine", "rating", "is_open", "eta_min", "matching_dishes", "cheapest_match",
+                   "description_untrusted")
+DISH_KEEP = ("id", "name", "price", "veg_type", "jain_friendly", "spice_level", "allergens", "eta_min",
+             "safe_for_you", "reasons")
+
+
+def for_model(name: str, output: dict) -> dict:
+    """A smaller copy of a tool result for the model: the fields it decides with, fewer rows.
+    The chat page still gets the full result. Every model call resends the conversation, so this
+    keeps a turn inside the free models' token limits."""
+    if not isinstance(output, dict):
+        return output
+    def restaurant(r):
+        slim = {k: r[k] for k in RESTAURANT_KEEP if r.get(k) is not None}
+        slim["top_dishes"] = [{k: d[k] for k in ("id", "name", "price", "eta_min")} for d in r.get("top_dishes", [])]
+        return slim
+    if name == "search_restaurants" and "restaurants" in output:
+        return {**output, "restaurants": [restaurant(r) for r in output["restaurants"][:6]]}
+    if name == "get_menu" and "dishes" in output:
+        return {"restaurant": restaurant(output["restaurant"]), "hidden_unsafe": output.get("hidden_unsafe"),
+                "dishes": [{k: d[k] for k in DISH_KEEP if k in d} for d in output["dishes"][:15]],
+                "more_dishes": max(0, len(output["dishes"]) - 15)}
+    return output
+
+
 def _event(kind: str, **data) -> dict:
     return {"type": kind, **data}
 
@@ -331,7 +356,7 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                     yield _event("preview", preview=output)
 
                 tool_msg = {"role": "tool", "tool_call_id": call["id"],
-                            "content": json.dumps(output, separators=(",", ":"))[:MAX_TOOL_TEXT]}
+                            "content": json.dumps(for_model(name, output), separators=(",", ":"))[:MAX_TOOL_TEXT]}
                 messages.append(tool_msg)
                 new_messages.append(tool_msg)
 
