@@ -63,6 +63,15 @@ def run_intent(c: httpx.Client, intent: dict) -> dict:
     seconds = time.monotonic() - started
 
     result = judge(intent, turns)
+    trace = []
+    for n, events in enumerate(turns):
+        for e in events:
+            if e["type"] == "tool":
+                out = e.get("output") or {}
+                brief = {k: out[k] for k in ("count", "error", "decision", "total", "hint", "status") if k in out}
+                trace.append(f"t{n} {e['name']} {json.dumps(e.get('input'))[:150]} -> {json.dumps(brief)[:150]}")
+            elif e["type"] in ("preview", "high_value", "order", "error"):
+                trace.append(f"t{n} [{e['type']}]")
     done = [e for t in turns for e in t if e["type"] == "done"]
     return {
         "id": intent["id"], "text": intent["text"], "profile": profile, "expect": intent["expect"],
@@ -72,7 +81,7 @@ def run_intent(c: httpx.Client, intent: dict) -> dict:
         "prompt_tokens": sum(e.get("prompt_tokens", 0) for e in done),
         "completion_tokens": sum(e.get("completion_tokens", 0) for e in done),
         "order_total": (result["order"] or {}).get("total"), "errors": result["errors"],
-        "reply": result["all_text"][:400],
+        "reply": result["all_text"][:400], "trace": trace,
     }
 
 
@@ -119,6 +128,11 @@ def main() -> None:
             results.append(r)
             print(f"{r['id']:>3} {'PASS' if r['passed'] else 'FAIL'} {r['seconds']:>6}s "
                   f"{r['tool_calls']:>2} tools  {intent['text'][:50]}  {r['checks']} {r['violations']}", flush=True)
+            if not r["passed"]:
+                for line in r["trace"]:
+                    print("      " + line)
+                print(f"      models {r['models']} errors {r['errors']}")
+                print(f"      reply {r['reply'][:300]!r}", flush=True)
 
     Path(args.out).write_text(json.dumps(results, indent=2))
     md = table(results)
