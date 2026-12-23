@@ -270,3 +270,12 @@ def test_search_matches_any_key_word_and_ignores_filler(client, s):
     assert found
     menu = catalog.get_menu(s, uid, found[0].id, query="paneer thali")
     assert all("paneer" in d.name.lower() or "thali" in d.name.lower() for d in menu.dishes)
+
+
+def test_search_lists_top_dishes_and_spells_out_dessert(client, s):
+    from commerce.catalog import query_words
+    assert "gulab" in query_words("a dessert") and "rasmalai" in query_words("sweets")
+    uid = eval_user(client, diet="veg", city="Bengaluru")
+    found = catalog.search_restaurants(s, uid, query="paneer", max_price=300)
+    top = found[0].top_dishes
+    assert 0 < len(top) <= 3 and all(d.price <= 300 and d.veg_type == "veg" for d in top)

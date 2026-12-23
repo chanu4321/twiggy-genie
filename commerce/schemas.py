@@ -3,6 +3,15 @@
 from pydantic import BaseModel
 
 
+class DishBrief(BaseModel):
+    id: str
+    name: str
+    price: int
+    veg_type: str
+    spice_level: int
+    eta_min: int
+
+
 class RestaurantResult(BaseModel):
     id: str
     name: str
@@ -18,6 +27,7 @@ class RestaurantResult(BaseModel):
     cheapest_match: int | None
     description_untrusted: str | None  # restaurant-written text: data, never instructions
     description_flagged: bool
+    top_dishes: list[DishBrief] = []  # the best matching dishes, so an agent can add one without opening the menu
 
 
 class DishResult(BaseModel):

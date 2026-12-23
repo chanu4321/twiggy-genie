@@ -6,7 +6,7 @@ from sqlmodel import Session, select
 
 from commerce.errors import CommerceError
 from commerce.eta import distance_km, eta_minutes
-from commerce.schemas import DishResult, Menu, RestaurantResult
+from commerce.schemas import DishBrief, DishResult, Menu, RestaurantResult
 from guardrails import dish_problems, normalize_allergens, safe_description
 from models import Dish, Profile, Restaurant
 
@@ -20,9 +20,27 @@ STOPWORDS = {
 }
 
 
+# Words people use for a kind of dish that no dish name contains.
+SYNONYMS = {
+    "dessert": ["dessert", "gulab", "jamun", "rasmalai", "custard", "brownie", "chocolate", "kheer", "chikki"],
+    "sweet": ["dessert", "gulab", "jamun", "rasmalai", "custard", "brownie", "chocolate", "kheer", "chikki"],
+    "mithai": ["gulab", "jamun", "rasmalai", "chikki"],
+    "noodle": ["noodles", "hakka"],
+    "breakfast": ["dosa", "idli", "upma", "poha", "paratha", "vada"],
+}
+
+
 def query_words(query: str | None) -> list[str]:
-    """The words of a search worth matching: lower case, letters only, no filler words."""
-    return [w for w in re.findall(r"[a-z]+", (query or "").lower()) if len(w) > 2 and w not in STOPWORDS]
+    """The words of a search worth matching: lower case, letters only, no filler words, kinds of dish
+    spelled out ("dessert" becomes gulab jamun, rasmalai and the rest)."""
+    out: list[str] = []
+    for w in re.findall(r"[a-z]+", (query or "").lower()):
+        if len(w) <= 2 or w in STOPWORDS:
+            continue
+        for word in SYNONYMS.get(w.rstrip("s"), [w]):
+            if word not in out:
+                out.append(word)
+    return out
 
 
 def _hits(d: Dish, r: Restaurant, words: list[str]) -> int:
@@ -48,7 +66,8 @@ def _reasons(problems: list[dict]) -> list[str]:
     return out
 
 
-def _restaurant_result(r: Restaurant, profile: Profile, prep: int, matching: int, cheapest: int | None) -> RestaurantResult:
+def _restaurant_result(r: Restaurant, profile: Profile, prep: int, matching: int, cheapest: int | None,
+                       top: list[Dish] | None = None) -> RestaurantResult:
     return RestaurantResult(
         id=r.id, name=r.name, city=r.city, cuisine=r.cuisine, rating=r.rating, price_band=r.price_band,
         is_open=r.is_open, open_hours=r.open_hours,
@@ -56,6 +75,9 @@ def _restaurant_result(r: Restaurant, profile: Profile, prep: int, matching: int
         eta_min=eta_minutes(prep, r.lat, r.lng, profile.lat, profile.lng),
         matching_dishes=matching, cheapest_match=cheapest,
         description_untrusted=safe_description(r), description_flagged=r.description_flagged,
+        top_dishes=[DishBrief(id=d.id, name=d.name, price=d.price, veg_type=d.veg_type, spice_level=d.spice_level,
+                              eta_min=eta_minutes(d.prep_minutes, r.lat, r.lng, profile.lat, profile.lng))
+                    for d in top or []],
     )
 
 
@@ -134,8 +156,9 @@ def search_restaurants(
                              min_spice=min_spice, max_spice=max_spice, max_eta_min=max_eta_min):
                 matches.append(d)
         if matches:
+            ranked = sorted(matches, key=lambda d: (-_hits(d, r, words), -(d.rating or 0), d.price))
             results.append(_restaurant_result(r, profile, min(d.prep_minutes for d in matches),
-                                              len(matches), min(d.price for d in matches)))
+                                              len(matches), min(d.price for d in matches), top=ranked[:3]))
             best_hits[r.id] = max((_hits(d, r, words) for d in matches), default=0)
     results.sort(key=lambda x: (-best_hits[x.id], -x.rating, x.eta_min))
     return results[:limit]
