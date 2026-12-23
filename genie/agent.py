@@ -71,7 +71,8 @@ def system_prompt(profile: dict, constraints: dict, pending: dict | None, usual:
         f"budget {('Rs ' + str(profile['budget'])) if profile.get('budget') else 'not set'}.",
         f"Limits said in this chat: {json.dumps(constraints) if constraints else 'none'}.",
         "How to work:",
-        "- Call note_constraints first, then follow its decision.",
+        "- Call note_constraints first, then follow its decision. When it says ask, ask one short question;",
+        "  you may suggest one idea in it (\"It's raining, fancy something warm like soup?\").",
         "- To order: search_restaurants, get_menu, add_to_cart, then preview_order.",
         "- Search with one or two dish words (e.g. 'paneer' or 'thali') and the filters. Spicy means min_spice 3,",
         "  mild means max_spice 2; never put spice, 'veg' or meal words in the query. 'Around Rs 300' means up",
@@ -218,10 +219,12 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
         model_used, tokens = None, [0, 0]
         seen_calls: dict[str, dict] = {}
         last_found: list[dict] = []  # restaurants from the last search that found any
+        ask_only = False  # set when the constraint step decides to ask: the next step gets no tools
         for step in range(MAX_STEPS):
             choice = {"type": "function", "function": {"name": "note_constraints"}} if step == 0 else "auto"
             last_step = step == MAX_STEPS - 1
-            step_tools = [] if last_step else tools  # last step: answer with what was found
+            # Last step: answer with what was found. After an "ask" decision: ask, don't act.
+            step_tools = [] if last_step or ask_only else tools
             if last_step:
                 messages.append({"role": "system", "content": "No more tools. Answer the user now in plain text: "
                                  "what you found, or why nothing fits, and one option they can say yes to."})
@@ -282,6 +285,7 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                     await to_thread.run_sync(lambda: memory.set_state(user_id, constraints=constraints))
                     cart_now = (await client.call_tool("view_cart", {})).structured_content or {}
                     output = {**decide(c, cart_empty=not cart_now.get("lines")), "constraints": constraints}
+                    ask_only = output["decision"] == "ask"
                     if dropped:
                         output["ignored_fields"] = dropped
                 elif name == "recent_orders":

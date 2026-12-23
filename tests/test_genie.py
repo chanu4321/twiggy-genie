@@ -338,3 +338,12 @@ def test_no_preview_over_the_limit_said_in_chat(make_user, model):
     preview = [t for t in of(events, "tool") if t["name"] == "preview_order"][0]
     assert preview["is_error"] and preview["output"]["error"] == "OVER_YOUR_LIMIT"
     assert not of(events, "preview")
+
+
+def test_an_ask_decision_takes_the_tools_away_for_the_next_step(make_user, model):
+    scripted = model(
+        Reply("", [call("note_constraints", intent="order_food")], "test"),
+        Reply("What are you in the mood for?", [], "test"),
+    )
+    chat(user(make_user), "something nice")
+    assert scripted.seen_tools[1] == set()
