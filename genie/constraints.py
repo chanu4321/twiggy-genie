@@ -6,14 +6,14 @@ that is enough to go on is a rule, so it lives here, where it can be tested.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from guardrails import normalize_allergens
 
 
 class Constraints(BaseModel):
     intent: Literal["order_food", "edit_cart", "track_or_cancel", "question", "other"] = Field(
-        description="What the user wants this turn")
+        default="order_food", description="What the user wants this turn")
     dish: str | None = Field(default=None, description="A dish or item they named, e.g. 'paneer tikka'")
     cuisine: str | None = None
     mood: str | None = Field(default=None, description="A loose wish such as 'something light' or 'comfort food'")
@@ -24,6 +24,23 @@ class Constraints(BaseModel):
     quantity: int | None = Field(default=None, ge=1, le=20)
     swap_out: str | None = Field(default=None, description="An item in the cart they want replaced")
     wants_usual: bool = Field(default=False, description="They asked for their usual or a past order")
+
+
+def read_constraints(args: dict) -> tuple[Constraints, list[str]]:
+    """Validate what the model sent, dropping any field it got wrong instead of failing the whole step.
+    Returns the constraints and the names of the fields that were dropped."""
+    data = {k: v for k, v in args.items() if v is not None and k in Constraints.model_fields}
+    dropped = sorted(set(args) - set(data))
+    for _ in range(len(data) + 1):
+        try:
+            return Constraints.model_validate(data), dropped
+        except ValidationError as exc:
+            bad = {str(err["loc"][0]) for err in exc.errors() if err["loc"]}
+            if not bad:
+                break
+            dropped += sorted(bad)
+            data = {k: v for k, v in data.items() if k not in bad}
+    return Constraints(), dropped + sorted(data)
 
 
 def decide(c: Constraints) -> dict:
