@@ -259,3 +259,34 @@ def test_model_outage_is_reported_not_papered_over(make_user, monkeypatch):
     monkeypatch.setattr(agent, "stream_reply", down)
     events = chat(user(make_user), "hello")
     assert of(events, "error") and not of(events, "text")
+
+
+def test_a_bad_field_in_constraints_is_dropped_not_fatal():
+    from genie.constraints import read_constraints
+    c, dropped = read_constraints({"intent": "order_food", "dish": "thali", "spice": "very", "avoid_allergens": None,
+                                   "max_price": 300, "colour": "red"})
+    assert c.dish == "thali" and c.max_price == 300 and c.spice is None
+    assert dropped == ["avoid_allergens", "colour", "spice"]
+
+
+def test_the_last_step_gets_no_tools_so_genie_answers(make_user, model, monkeypatch):
+    monkeypatch.setattr(agent, "MAX_STEPS", 3)
+    scripted = model(
+        Reply("", [call("note_constraints", intent="order_food", dish="thali")], "test"),
+        Reply("", [call("search_restaurants", query="thali", max_price=100)], "test"),
+        Reply("Nothing that cheap; thalis start near Rs 400.", [], "test"),
+    )
+    events = chat(user(make_user), "thali under 100")
+    assert scripted.seen_tools[-1] == set()
+    assert "thalis start" in "".join(e["text"] for e in of(events, "text"))
+
+
+def test_repeating_a_search_in_one_turn_reuses_the_first_answer(make_user, model):
+    model(
+        Reply("", [call("note_constraints", intent="order_food", dish="paneer")], "test"),
+        Reply("", [call("search_restaurants", query="paneer")], "test"),
+        Reply("", [call("search_restaurants", query="paneer")], "test"),
+        Reply("Here you go.", [], "test"),
+    )
+    tools = of(chat(user(make_user), "paneer"), "tool")
+    assert "note" not in tools[1]["output"] and "Same call" in tools[2]["output"]["note"]

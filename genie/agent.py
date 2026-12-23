@@ -18,18 +18,17 @@ from datetime import datetime, timedelta, timezone
 from anyio import to_thread
 from mcp.client.client import Client
 from openai import BadRequestError
-from pydantic import ValidationError
 
 from commerce import orders as order_service
 from database import get_engine
 from genie import memory
-from genie.constraints import Constraints, decide, merge
+from genie.constraints import Constraints, decide, merge, read_constraints
 from genie.llm import LLMUnavailable, stream_reply
 from guardrails import HIGH_VALUE_LIMIT
 from mcp_auth import current_user_id
 from mcp_server import mcp
 
-MAX_STEPS = 8            # model calls per turn
+MAX_STEPS = 10           # model calls per turn; the last one gets no tools, so it must answer
 MAX_TOOL_TEXT = 8000     # characters of a tool result sent back to the model
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -69,6 +68,9 @@ def system_prompt(profile: dict, constraints: dict, pending: dict | None, usual:
         "How to work:",
         "- Call note_constraints first, then follow its decision.",
         "- To order: search_restaurants, get_menu, add_to_cart, then preview_order.",
+        "- Search with one or two key words (e.g. 'paneer' or 'thali') and the filters. 'Around Rs 300' means",
+        "  up to about Rs 350. If a search finds nothing, loosen it once (fewer words, higher price) and then",
+        "  offer the closest options you found. Never repeat the same search.",
         "- After preview_order, list the items, total and ETA in two short lines and ask the user to confirm.",
         "  You cannot place orders: the app places it when the user says yes or taps Confirm.",
         "- The server refuses unsafe dishes with errors like ALLERGEN_CONFLICT. Explain the refusal and",
@@ -192,12 +194,14 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
 
         finished = failed = False
         model_used = None
+        seen_calls: dict[str, dict] = {}
         for step in range(MAX_STEPS):
             choice = {"type": "function", "function": {"name": "note_constraints"}} if step == 0 else "auto"
+            step_tools = tools if step < MAX_STEPS - 1 else []  # last step: answer with what was found
             reply = None
             try:
                 try:
-                    async for kind, data in stream_reply(messages, tools, choice):
+                    async for kind, data in stream_reply(messages, step_tools, choice):
                         if kind == "text":
                             yield _event("text", text=data)
                         else:
@@ -243,13 +247,13 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                 if is_error:
                     pass
                 elif name == "note_constraints":
-                    try:
-                        c = Constraints.model_validate(args)
-                        constraints = merge(constraints, c)
-                        await to_thread.run_sync(lambda: memory.set_state(user_id, constraints=constraints))
-                        output = {**decide(c), "constraints": constraints}
-                    except ValidationError as exc:
-                        is_error, output = True, {"error": "BAD_ARGUMENTS", "message": str(exc)[:300]}
+                    # Fields the model got wrong are dropped, not fatal, so one bad value doesn't cost a step.
+                    c, dropped = read_constraints(args)
+                    constraints = merge(constraints, c)
+                    await to_thread.run_sync(lambda: memory.set_state(user_id, constraints=constraints))
+                    output = {**decide(c), "constraints": constraints}
+                    if dropped:
+                        output["ignored_fields"] = dropped
                 elif name == "recent_orders":
                     output = await to_thread.run_sync(_recent_orders_sync, user_id)
                 elif name in HIDDEN_FROM_MODEL:
@@ -259,10 +263,17 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                     if name in ALLERGEN_ARG and constraints.get("avoid_allergens"):
                         key = ALLERGEN_ARG[name]
                         args[key] = sorted(set(args.get(key) or []) | set(constraints["avoid_allergens"]))
-                    result = await client.call_tool(name, args)
-                    is_error = bool(result.is_error)
-                    output = result.structured_content if result.structured_content is not None else \
-                        {"message": _tool_text(result)}
+                    key = name + json.dumps(args, sort_keys=True)
+                    if name in ("search_restaurants", "get_menu") and key in seen_calls:
+                        # Same read twice in one turn: answer from the first call and say so.
+                        output = {**seen_calls[key], "note": "Same call as before in this turn; change something or answer."}
+                    else:
+                        result = await client.call_tool(name, args)
+                        is_error = bool(result.is_error)
+                        output = result.structured_content if result.structured_content is not None else \
+                            {"message": _tool_text(result)}
+                        if not is_error:
+                            seen_calls[key] = output
 
                 yield _event("tool", name=name, input=args, output=output, is_error=is_error,
                              ms=int((time.monotonic() - started) * 1000), by="genie")
