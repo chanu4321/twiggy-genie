@@ -13,7 +13,7 @@ from exceptions import commerce_error_handler, validation_error_handler
 from mcp_auth import BearerAuth
 from mcp_server import mcp
 from models import Dish, Restaurant
-from routes import api, commerce, eval_token, pages
+from routes import api, commerce, eval_token, genie, pages
 
 # The MCP app answers POST /mcp. Stateless mode: every request stands alone,
 # which suits serverless functions where two requests can hit different instances.
@@ -47,6 +47,7 @@ app.include_router(pages.router)
 app.include_router(api.router)
 app.include_router(commerce.router)
 app.include_router(eval_token.router)
+app.include_router(genie.router)
 
 
 @app.get("/health")

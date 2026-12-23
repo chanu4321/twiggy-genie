@@ -1,0 +1,104 @@
+"""Genie's chat page, its streamed replies, and live order tracking."""
+
+import asyncio
+import json
+
+from anyio import to_thread
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+from sqlmodel import Session
+
+from auth import optional_user, require_user
+from commerce import orders as order_service
+from commerce.cart import cart_view
+from commerce.errors import CommerceError
+from commerce.simulator import sim_speed
+from database import get_engine
+from genie import memory
+from genie.agent import run_turn
+from models import User
+
+router = APIRouter(tags=["genie"])
+templates = Jinja2Templates(directory="templates")
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+TRACK_SECONDS = 50  # one tracking stream; the browser reconnects after it (serverless time limits)
+
+
+def _sse(event: dict) -> str:
+    return f"data: {json.dumps(event, separators=(',', ':'))}\n\n"
+
+
+@router.get("/genie", response_class=HTMLResponse)
+def genie_page(request: Request, user: User | None = Depends(optional_user)):
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    return templates.TemplateResponse(request, "genie.html", {"user": user})
+
+
+@router.get("/genie/history")
+def genie_history(user: User = Depends(require_user)):
+    with Session(get_engine()) as s:
+        try:
+            cart = cart_view(s, user.id).model_dump()
+        except CommerceError:
+            cart = None
+    state = memory.get_state(user.id)
+    return {"messages": memory.visible_history(user.id), "cart": cart,
+            "pending_preview": state["pending_preview"], "limit": memory.daily_limit(),
+            "used": memory.messages_today(user.id)}
+
+
+class ChatIn(BaseModel):
+    message: str = Field(default="", max_length=2000)
+    confirm_id: str | None = Field(default=None, max_length=64)
+
+
+@router.post("/genie/chat")
+async def genie_chat(body: ChatIn, user: User = Depends(require_user)):
+    """One turn, streamed as server-sent events: text, tool cards, cart, preview, order, done."""
+    async def events():
+        try:
+            async for event in run_turn(user.id, body.message, confirm_id=body.confirm_id):
+                yield _sse(event)
+        except Exception as exc:  # the stream has started, so report the failure inside it
+            yield _sse({"type": "error", "message": "Something went wrong on our side.", "detail": type(exc).__name__})
+            yield _sse({"type": "done"})
+    return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+@router.post("/genie/clear")
+def genie_clear(user: User = Depends(require_user)):
+    memory.clear_chat(user.id)
+    return {"ok": True}
+
+
+def _summary(user_id: int, order_id: int) -> dict:
+    with Session(get_engine()) as s:
+        return order_service.track_order(s, user_id, order_id).model_dump()
+
+
+@router.get("/genie/track/{order_id}")
+async def genie_track(order_id: int, user: User = Depends(require_user)):
+    """Live tracking: a status event whenever the order moves, until it is delivered or cancelled."""
+    async def events():
+        yield "retry: 3000\n\n"
+        last, waited = None, 0.0
+        while waited <= TRACK_SECONDS:
+            try:
+                summary = await to_thread.run_sync(_summary, user.id, order_id)
+            except CommerceError as exc:
+                yield _sse({"type": "error", **exc.to_dict()})
+                return
+            if summary["status"] != last:
+                last = summary["status"]
+                yield _sse({"type": "status", "order": summary})
+            if last in ("DELIVERED", "CANCELLED"):
+                yield _sse({"type": "end"})
+                return
+            step = max(1.0, 5.0 / sim_speed())
+            await asyncio.sleep(step)
+            waited += step
+    return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
