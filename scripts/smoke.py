@@ -4,6 +4,7 @@ Run: python -m scripts.smoke https://twiggy-genie-rosy.vercel.app
 Exits with status 1 if any check fails. Creates one eval user, one smoke-test user and two cancelled orders per run.
 """
 
+import json
 import secrets
 import sys
 
@@ -78,6 +79,12 @@ def main(base: str) -> int:
         check("log out ends the session", c.get("/api/me").status_code == 401)
         r = c.post("/login", data={"email": email, "password": password})
         check("log in works again", r.status_code == 303, str(r.status_code))
+
+        r = c.post("/genie/chat", json={"message": "hi, what can you do?"}, timeout=90)
+        events = [line[6:] for line in r.text.split("\n\n") if line.startswith("data: ")]
+        said = "".join(json.loads(e).get("text", "") for e in events)
+        check("Genie answers with the real model", r.status_code == 200 and bool(said.strip()),
+              f"{r.status_code} {r.text[:300]}")
 
         r = c.post("/mcp", headers=MCP_HEADERS, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         check("/mcp without a token is 401", r.status_code == 401, str(r.status_code))
