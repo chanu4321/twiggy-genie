@@ -79,8 +79,12 @@ def system_prompt(profile: dict, constraints: dict, pending: dict | None, usual:
         "  the closest options you found. Never repeat a search.",
         "- If a search says the dishes clash with the profile (blocked_by_profile), tell the user why and offer",
         "  a safe alternative; don't keep searching for the blocked dish.",
-        "- 'For 10 people' or '10 biryanis' is a quantity: use add_to_cart's quantity.",
-        "- Once you've found a dish that fits, add it and call preview_order; don't keep browsing.",
+        "- 'For 10 people' or '10 biryanis' is a quantity: use add_to_cart's quantity, and keep it when you",
+        "  offer a substitute.",
+        "- Search results list top_dishes with ids and prices: add one of those directly. Open a menu only when",
+        "  you need more choice. Once a dish fits, add it and call preview_order; don't keep browsing.",
+        "- max_price in note_constraints is the user's own limit for the whole order, from their words. The profile",
+        "  budget is only a soft warning; never put it in max_price.",
         "- After preview_order, list the items, total and ETA in two short lines and ask the user to confirm.",
         "  You cannot place orders: the app places it when the user says yes or taps Confirm.",
         "- The server refuses unsafe dishes with errors like ALLERGEN_CONFLICT. Explain the refusal and",
@@ -274,13 +278,20 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                 elif name == "note_constraints":
                     # Fields the model got wrong are dropped, not fatal, so one bad value doesn't cost a step.
                     c, dropped = read_constraints(args)
-                    constraints = merge(constraints, c)
+                    constraints = merge(constraints, c, user_text=text, user_agreed=bool(YES.match(text)))
                     await to_thread.run_sync(lambda: memory.set_state(user_id, constraints=constraints))
-                    output = {**decide(c), "constraints": constraints}
+                    cart_now = (await client.call_tool("view_cart", {})).structured_content or {}
+                    output = {**decide(c, cart_empty=not cart_now.get("lines")), "constraints": constraints}
                     if dropped:
                         output["ignored_fields"] = dropped
                 elif name == "recent_orders":
                     output = await to_thread.run_sync(_recent_orders_sync, user_id)
+                elif name == "preview_order" and constraints.get("max_price") and \
+                        ((await client.call_tool("view_cart", {})).structured_content or {}).get("total", 0) > constraints["max_price"]:
+                    # The user's own limit from this chat, kept in code: no preview over it.
+                    is_error, output = True, {"error": "OVER_YOUR_LIMIT", "limit": constraints["max_price"],
+                                              "message": "The cart is over the price the user asked for. Lower the "
+                                                         "quantity or pick a cheaper dish, or ask the user if they'll go higher."}
                 elif name in HIDDEN_FROM_MODEL:
                     is_error, output = True, {"error": "NOT_ALLOWED",
                                               "message": "Only the user's yes or Confirm tap places an order."}

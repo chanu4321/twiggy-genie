@@ -4,6 +4,7 @@ The model is good at reading "something light, no peanuts, under 300, quick". De
 that is enough to go on is a rule, so it lives here, where it can be tested.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -43,22 +44,37 @@ def read_constraints(args: dict) -> tuple[Constraints, list[str]]:
     return Constraints(), dropped + sorted(data)
 
 
-def decide(c: Constraints) -> dict:
-    """Ask when a food order has nothing to search on; act otherwise."""
+def decide(c: Constraints, cart_empty: bool = False) -> dict:
+    """Ask when a food order has nothing to search on, or a cart edit has no cart; act otherwise."""
     if c.intent == "order_food" and not c.wants_usual and not any(
         [c.dish, c.cuisine, c.mood, c.spice, c.max_price, c.max_eta_min]
     ):
         return {"decision": "ask",
                 "instruction": "Ask one short question: what they feel like, or a cuisine. Don't search yet."}
+    if c.intent == "edit_cart" and cart_empty:
+        return {"decision": "ask",
+                "instruction": "The cart is empty. Ask what they'd like (e.g. 'two of what?'). Don't add anything yet."}
     return {"decision": "act", "instruction": "Go ahead with the tools."}
 
 
-def merge(saved: dict, c: Constraints) -> dict:
-    """Allergens said in chat add up for the rest of the chat; the other limits follow the latest turn."""
+def numbers_in(text: str) -> list[int]:
+    return [int(n) for n in re.findall(r"\d+", text or "")]
+
+
+def merge(saved: dict, c: Constraints, user_text: str = "", user_agreed: bool = False) -> dict:
+    """Allergens said in chat add up for the rest of the chat; the other limits follow the latest turn.
+
+    A price limit can only go up when the user says so: their message names an amount at least that
+    high, or it is a plain yes to raising it. The model alone can't loosen the user's budget."""
     merged = dict(saved)
     merged["avoid_allergens"] = sorted(set(saved.get("avoid_allergens", [])) | set(normalize_allergens(c.avoid_allergens)))
-    for key in ("max_price", "max_eta_min", "spice"):
+    for key in ("max_eta_min", "spice"):
         value = getattr(c, key)
         if value is not None:
             merged[key] = value
+    if c.max_price is not None:
+        old = saved.get("max_price")
+        raised = old is not None and c.max_price > old
+        if not raised or user_agreed or any(n >= c.max_price for n in numbers_in(user_text)):
+            merged["max_price"] = c.max_price
     return merged

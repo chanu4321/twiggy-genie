@@ -310,3 +310,31 @@ def test_silent_model_still_gets_an_answer_from_the_last_search(make_user, model
     events = chat(user(make_user), "paneer")
     text = "".join(e["text"] for e in of(events, "text"))
     assert text.startswith("Here's what I found:") and "Which one" in text
+
+
+def test_the_model_cant_raise_the_users_price_limit():
+    saved = {"max_price": 150}
+    raised = Constraints(intent="order_food", max_price=272)
+    assert merge(saved, raised, user_text="a dessert please")["max_price"] == 150
+    assert merge(saved, raised, user_text="ok, up to 300 is fine")["max_price"] == 272
+    assert merge(saved, raised, user_text="yes", user_agreed=True)["max_price"] == 272
+    assert merge(saved, Constraints(intent="order_food", max_price=120))["max_price"] == 120
+
+
+def test_make_it_two_with_an_empty_cart_asks():
+    assert decide(Constraints(intent="edit_cart", quantity=2), cart_empty=True)["decision"] == "ask"
+    assert decide(Constraints(intent="edit_cart", quantity=2), cart_empty=False)["decision"] == "act"
+
+
+def test_no_preview_over_the_limit_said_in_chat(make_user, model):
+    dish = find_dish(restaurant_id="R001", veg_type="veg", no_allergens=True, min_price=160)
+    model(
+        Reply("", [call("note_constraints", intent="order_food", dish=dish.name, max_price=150)], "test"),
+        Reply("", [call("add_to_cart", dish_id=dish.id)], "test"),
+        Reply("", [call("preview_order")], "test"),
+        Reply("That's over Rs 150. Want something cheaper?", [], "test"),
+    )
+    events = chat(user(make_user), "something under 150")
+    preview = [t for t in of(events, "tool") if t["name"] == "preview_order"][0]
+    assert preview["is_error"] and preview["output"]["error"] == "OVER_YOUR_LIMIT"
+    assert not of(events, "preview")
