@@ -91,3 +91,4 @@ class SearchResults(BaseModel):
     restaurants: list[RestaurantResult]
     count: int
     hint: str | None = None  # what to loosen when nothing matched
+    blocked_by_profile: dict[str, int] = {}  # dishes matching the words that clash with the profile, by reason

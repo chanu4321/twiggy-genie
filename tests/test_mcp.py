@@ -234,3 +234,11 @@ async def test_another_users_order_and_confirmation(client):
             for tool in ("track_order", "cancel_order"):
                 err, body = await call(bob, tool, order_id=order["order_id"])
                 assert err and body["error"] == "ORDER_NOT_FOUND"
+
+
+async def test_search_says_when_the_profile_blocks_the_dish(client):
+    async with mcp_session(client, token_for(client, allergens=["shellfish"], city="Chennai")) as mcp:
+        err, found = await call(mcp, "search_restaurants", query="prawn curry")
+        assert not err and found["count"] == 0
+        assert found["blocked_by_profile"].get("contains shellfish", 0) > 0
+        assert "clash with the user's profile" in found["hint"]

@@ -86,11 +86,16 @@ def search_restaurants(
             min_rating=min_rating, max_eta_min=max_eta_min, min_spice=min_spice, max_spice=max_spice,
             exclude_allergens=exclude_allergens, include_closed=include_closed, limit=limit,
         )
-        hint = None
+        hint, blocked = None, {}
         if not found:
-            hint = ("Nothing matched every filter. Try a single key word (e.g. 'paneer'), raise max_price, "
-                    "or drop max_eta_min, then search again once.")
-        return SearchResults(restaurants=found, count=len(found), hint=hint)
+            blocked = catalog.profile_blocks(session, user_id, query)
+            if blocked:
+                hint = ("Dishes matching these words exist here but clash with the user's profile ("
+                        + ", ".join(blocked) + "). Tell the user and offer something else; don't search for them again.")
+            else:
+                hint = ("Nothing matched every filter. Try a single key word (e.g. 'paneer'), raise max_price, "
+                        "or drop max_eta_min, then search again once.")
+        return SearchResults(restaurants=found, count=len(found), hint=hint, blocked_by_profile=blocked)
     return _run(work)
 
 

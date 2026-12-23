@@ -16,6 +16,7 @@ STOPWORDS = {
     "veg", "vegetarian", "nonveg", "non", "food", "something", "some", "meal", "dinner", "lunch", "breakfast",
     "snack", "order", "want", "please", "possible", "with", "and", "for", "the", "under", "around", "near",
     "rs", "rupees", "cheap", "quick", "fast", "good", "best", "nice", "any", "if", "me", "my",
+    "spicy", "spice", "hot", "mild", "light", "healthy", "tasty", "office", "people", "two", "get",
 }
 
 
@@ -179,3 +180,22 @@ def get_menu(
         dishes=shown,
         hidden_unsafe=hidden,
     )
+
+
+def profile_blocks(session: Session, user_id: int, query: str | None) -> dict[str, int]:
+    """When a search finds nothing: how many dishes in the user's city match the words but clash with
+    their profile, by reason (an allergen or the diet). Lets an agent say why instead of searching again."""
+    words = query_words(query)
+    if not words:
+        return {}
+    profile = _profile(session, user_id)
+    rows = session.exec(select(Dish, Restaurant).join(Restaurant, Dish.restaurant_id == Restaurant.id)
+                        .where(Restaurant.city == profile.city)).all()
+    reasons: dict[str, int] = {}
+    for d, r in rows:
+        if _hits(d, r, words) == 0:
+            continue
+        for problem in dish_problems(d, None, profile.diet, profile.allergens):
+            key = f"contains {problem['allergen']}" if problem["error"] == "ALLERGEN_CONFLICT" else f"not {profile.diet}"
+            reasons[key] = reasons.get(key, 0) + 1
+    return reasons
