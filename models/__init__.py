@@ -5,6 +5,7 @@ from models.catalog import Restaurant, Dish
 from models.cart import Cart, CartItem
 from models.order import OrderPreview, Order, OrderItem
 from models.group import GroupCart, GroupMember
+from models.chat import ChatMessage, GenieState
 
 __all__ = [
     "User", "LoginSession", "Profile", "ApiToken",
@@ -12,4 +13,5 @@ __all__ = [
     "Cart", "CartItem",
     "OrderPreview", "Order", "OrderItem",
     "GroupCart", "GroupMember",
+    "ChatMessage", "GenieState",
 ]
