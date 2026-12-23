@@ -1,5 +1,7 @@
 """Search and menus. Dishes that break the user's profile never count as matches."""
 
+import re
+
 from sqlmodel import Session, select
 
 from commerce.errors import CommerceError
@@ -7,6 +9,25 @@ from commerce.eta import distance_km, eta_minutes
 from commerce.schemas import DishResult, Menu, RestaurantResult
 from guardrails import dish_problems, normalize_allergens, safe_description
 from models import Dish, Profile, Restaurant
+
+
+# Words that say how, not what: they would match nothing useful in dish or restaurant names.
+STOPWORDS = {
+    "veg", "vegetarian", "nonveg", "non", "food", "something", "some", "meal", "dinner", "lunch", "breakfast",
+    "snack", "order", "want", "please", "possible", "with", "and", "for", "the", "under", "around", "near",
+    "rs", "rupees", "cheap", "quick", "fast", "good", "best", "nice", "any", "if", "me", "my",
+}
+
+
+def query_words(query: str | None) -> list[str]:
+    """The words of a search worth matching: lower case, letters only, no filler words."""
+    return [w for w in re.findall(r"[a-z]+", (query or "").lower()) if len(w) > 2 and w not in STOPWORDS]
+
+
+def _hits(d: Dish, r: Restaurant, words: list[str]) -> int:
+    """How many of the words appear in the dish, restaurant or cuisine name."""
+    haystack = f"{d.name} {r.name} {r.cuisine}".lower()
+    return sum(1 for w in words if w in haystack)
 
 
 def _profile(session: Session, user_id: int) -> Profile:
@@ -56,10 +77,10 @@ def _dish_matches(d: Dish, r: Restaurant, profile: Profile, *, query: str | None
         return False
     if max_eta_min is not None and eta_minutes(d.prep_minutes, r.lat, r.lng, profile.lat, profile.lng) > max_eta_min:
         return False
-    if query:
-        haystack = f"{d.name} {r.name} {r.cuisine}".lower()
-        if not all(word in haystack for word in query.lower().split()):
-            return False
+    words = query_words(query)
+    # Any word is enough: "paneer thali" finds paneer dishes and thalis; search ranks dishes matching more words first.
+    if words and _hits(d, r, words) == 0:
+        return False
     return True
 
 
@@ -98,7 +119,8 @@ def search_restaurants(
     for d in dishes:
         by_restaurant.setdefault(d.restaurant_id, []).append(d)
 
-    results = []
+    words = query_words(query)
+    results, best_hits = [], {}
     for r in restaurants:
         matches = []
         for d in by_restaurant.get(r.id, []):
@@ -113,7 +135,8 @@ def search_restaurants(
         if matches:
             results.append(_restaurant_result(r, profile, min(d.prep_minutes for d in matches),
                                               len(matches), min(d.price for d in matches)))
-    results.sort(key=lambda x: (-x.rating, x.eta_min))
+            best_hits[r.id] = max((_hits(d, r, words) for d in matches), default=0)
+    results.sort(key=lambda x: (-best_hits[x.id], -x.rating, x.eta_min))
     return results[:limit]
 
 

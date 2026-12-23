@@ -90,3 +90,4 @@ class OrderSummary(BaseModel):
 class SearchResults(BaseModel):
     restaurants: list[RestaurantResult]
     count: int
+    hint: str | None = None  # what to loosen when nothing matched

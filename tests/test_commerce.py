@@ -259,3 +259,14 @@ def test_cannot_cancel_once_out_for_delivery(client, s):
 def test_cannot_cancel_someone_elses_order(client, s):
     _, o = _placed(client, s)
     assert code_of(orders.cancel_order, s, eval_user(client), o.order_id) == "ORDER_NOT_FOUND"
+
+
+def test_search_matches_any_key_word_and_ignores_filler(client, s):
+    from commerce.catalog import query_words
+    assert query_words("veg dinner thali, paneer if possible") == ["thali", "paneer"]
+    uid = eval_user(client, diet="veg", city="Delhi")
+    # No dish is a "paneer thali", but paneer dishes and thalis both match now.
+    found = catalog.search_restaurants(s, uid, query="paneer thali")
+    assert found
+    menu = catalog.get_menu(s, uid, found[0].id, query="paneer thali")
+    assert all("paneer" in d.name.lower() or "thali" in d.name.lower() for d in menu.dishes)
