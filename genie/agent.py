@@ -211,8 +211,10 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                         else:
                             reply = data
             except (LLMUnavailable, BadRequestError) as exc:
+                # The reason is our own text (which keys are missing, or which error each provider gave), never a secret.
+                reason = str(exc) if isinstance(exc, LLMUnavailable) else type(exc).__name__
                 yield _event("error", message="Genie can't reach its model right now. Try again in a minute.",
-                             detail=type(exc).__name__)
+                             detail=reason)
                 failed = True
                 break
 

@@ -100,7 +100,7 @@ async def stream_reply(messages: list[dict], tools: list[dict], tool_choice="aut
     ready = [p for p in providers() if p.api_key]
     if not ready:
         raise LLMUnavailable("No model key is set (OPENROUTER_API_KEY or GROQ_API_KEY).")
-    last: Exception | None = None
+    failures: list[str] = []
     for p in ready:
         started = False
         try:
@@ -111,5 +111,5 @@ async def stream_reply(messages: list[dict], tools: list[dict], tool_choice="aut
         except Exception as exc:  # noqa: BLE001 - decide below whether another provider may help
             if started or not _retryable(exc):
                 raise
-            last = exc
-    raise LLMUnavailable(f"Every model provider failed: {type(last).__name__}")
+            failures.append(f"{p.name} {type(exc).__name__} {getattr(exc, 'status_code', '')}".strip())
+    raise LLMUnavailable("Every model provider failed: " + "; ".join(failures))
