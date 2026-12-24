@@ -26,6 +26,8 @@ main.wide { max-width: 1100px; }
 .msg { max-width: 85%; padding: 8px 12px; border-radius: 10px; white-space: pre-wrap; }
 .msg.user { align-self: flex-end; background: var(--accent); color: #fff; }
 .msg.genie { align-self: flex-start; background: #f3f3f5; }
+.msg.thinking { color: #666; font-style: italic; background: transparent; padding-left: 4px; }
+.ask.busy button[type="submit"] { opacity: 0.6; }
 .msg.error { align-self: flex-start; background: #fdecee; color: #b00020; }
 .ask { display: flex; gap: 8px; margin-top: 12px; }
 .ask input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }

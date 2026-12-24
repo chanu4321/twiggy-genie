@@ -122,6 +122,16 @@ function track(orderId) {
   };
 }
 
+// The model is asked for plain text but sometimes answers in Markdown. Turn that into readable lines:
+// tables become "a, b, c" rows, and bold, headings and code marks are dropped.
+function plain(text) {
+  return text.split("\n").filter((line) => !/^\s*\|?\s*:?-{3,}/.test(line))
+    .map((line) => /^\s*\|.*\|\s*$/.test(line)
+      ? "- " + line.trim().slice(1, -1).split("|").map((c) => c.trim()).filter(Boolean).join(", ")
+      : line)
+    .join("\n").replace(/\*\*|__|`/g, "").replace(/^#+\s*/gm, "");
+}
+
 async function send(text, confirmId, spoken) {
   if (busy) return;
   busy = true;
@@ -129,6 +139,9 @@ async function send(text, confirmId, spoken) {
   let answer = "";
   if (text) say("user", text);
   else if (confirmId) say("user", "Confirm");
+  // A visible sign that the message went and Genie is working: the model can take a while to answer.
+  const thinking = say("genie thinking", "Genie is thinking…");
+  form.classList.add("busy");
   let reply = null;
   try {
     const res = await fetch("/genie/chat", {
@@ -150,6 +163,8 @@ async function send(text, confirmId, spoken) {
         buffer = buffer.slice(cut + 2);
         if (!chunk.startsWith("data: ")) continue;
         const ev = JSON.parse(chunk.slice(6));
+        thinking.textContent = ev.type === "tool" ? "Genie is checking Twiggy…" : "Genie is thinking…";
+        log.appendChild(thinking);  // keep the sign at the bottom, under the newest card
         if (ev.type === "text") {
           if (!reply) reply = say("genie", "");
           reply.textContent += ev.text;
@@ -164,11 +179,15 @@ async function send(text, confirmId, spoken) {
       }
     }
   } catch (err) {
-    say("error", "Connection lost. Try again.");
+    say("error", "Connection lost. Loading your saved chat…");
+    setTimeout(reloadChat, 3000);  // the turn may have finished on the server; show what was saved
   } finally {
+    thinking.remove();
+    form.classList.remove("busy");
     busy = false;
     refreshUsage();
-    if (spokenTurn && answer) speak(answer);
+    if (reply && answer) reply.textContent = plain(reply.textContent);
+    if (spokenTurn && answer) speak(plain(answer));
   }
 }
 
@@ -238,7 +257,7 @@ async function refreshUsage() {
 form.addEventListener("submit", (e) => {
   e.preventDefault();
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || busy) return;  // while Genie works, keep what you typed in the box
   input.value = "";
   send(text);
 });
@@ -249,9 +268,14 @@ document.getElementById("clear").onclick = async () => {
   say("genie", "New chat. What would you like to eat?");
 };
 
-refreshUsage().then((data) => {
+// Draw the saved chat: on page load, and again after a dropped connection.
+async function reloadChat() {
+  const data = await refreshUsage();
   if (!data) return;
+  log.textContent = "";
   for (const m of data.messages) say(m.role === "user" ? "user" : "genie", m.content);
   drawCart(data.cart);
   if (!data.messages.length) say("genie", "Hi! Tell me what you feel like eating, and any limits like budget or time.");
-});
+}
+
+reloadChat();
