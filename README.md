@@ -81,6 +81,25 @@ Genie is Twiggy's own agent at [/genie](https://twiggy-genie-rosy.vercel.app/gen
 - **Live tracking:** after an order, status changes are pushed into the chat over server-sent events.
 - **Limits:** `GENIE_DAILY_MESSAGES` (default 60) messages per user per 24 hours, so the free quota lasts.
 
+## Evals
+
+45 intents (the 40 in `data/sample_intents.json` and 5 Hinglish ones in `evals/intents_hinglish.json`) run against the live site through `POST /api/agent/chat`, each with a fresh eval user. Every check is scored in code from `data/dishes.json`: diet, allergens, the budget, a preview before any order, and a question when the request is too vague. No model judges the results.
+
+```bash
+python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app          # all 45
+python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app --only 30,34
+```
+
+The GitHub Actions workflow "Evals" runs the same thing and writes the table to the run summary.
+
+| Run | Intents | Passed | Constraint violations | What changed after it |
+|---|---|---|---|---|
+| [1](evals/run1.md) | 40 | 36 | 1 (a Rs 272 order for "under 150") | Price limit kept in code, top dishes in search, empty-cart question |
+| [3](evals/run3.md) | 45 | 38 (38 of 40 sample) | 0 | A diet alone is enough to search; a clear "nothing fits" passes when the dataset has nothing that fits; smaller tool results. The 5 Hinglish intents hit the free model's daily limit. |
+| [4](evals/run4.md) | the 7 that failed in run 3 | 7 | 0 | |
+
+Run 2 stopped on a network timeout at intent 5; timeouts now count as a failed intent instead of ending the run.
+
 ## Run locally
 
 ```bash
