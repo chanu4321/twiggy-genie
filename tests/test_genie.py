@@ -362,3 +362,16 @@ def test_the_model_gets_a_slimmer_search_result():
     slim = agent.for_model("search_restaurants", out)
     assert len(slim["restaurants"]) == 6 and "open_hours" not in slim["restaurants"][0]
     assert slim["restaurants"][0]["top_dishes"] == [{"id": "D1", "name": "d", "price": 100, "eta_min": 30}]
+
+
+def test_four_empty_searches_take_search_away_for_the_turn(make_user, model):
+    scripted = model(
+        Reply("", [call("note_constraints", intent="order_food", dish="unicorn")], "test"),
+        Reply("", [call("search_restaurants", query=f"unicorn{i}") for i in range(4)], "test"),
+        Reply("", [call("search_restaurants", query="unicorn5")], "test"),
+        Reply("Nothing fits. Try another dish?", [], "test"),
+    )
+    tools = of(chat(user(make_user), "unicorn"), "tool")
+    assert "Stop searching" in tools[4]["output"]["note"]  # the 4th empty search says stop
+    assert "Stop searching" in tools[5]["output"]["note"]  # a 5th isn't run
+    assert "search_restaurants" not in scripted.seen_tools[3]

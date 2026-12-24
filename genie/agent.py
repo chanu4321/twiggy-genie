@@ -30,6 +30,9 @@ from mcp_auth import current_user_id
 from mcp_server import mcp
 
 MAX_STEPS = 10           # model calls per turn; the last one gets no tools, so it must answer
+MAX_EMPTY_SEARCHES = 4   # searches that find nothing before search is taken away for the rest of the turn
+STOP_SEARCHING = ("You've searched {n} times this turn and nothing fit. Stop searching: tell the user plainly "
+                  "that nothing fits and offer one change they can say yes to, such as a higher budget or another dish.")
 MAX_TOOL_TEXT = 8000     # characters of a tool result sent back to the model
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -245,11 +248,14 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
         seen_calls: dict[str, dict] = {}
         last_found: list[dict] = []  # restaurants from the last search that found any
         ask_only = False  # set when the constraint step decides to ask: the next step gets no tools
+        empty_searches = 0
         for step in range(MAX_STEPS):
             choice = {"type": "function", "function": {"name": "note_constraints"}} if step == 0 else "auto"
             last_step = step == MAX_STEPS - 1
             # Last step: answer with what was found. After an "ask" decision: ask, don't act.
             step_tools = [] if last_step or ask_only else tools
+            if empty_searches >= MAX_EMPTY_SEARCHES and step_tools:
+                step_tools = [t for t in step_tools if t["function"]["name"] != "search_restaurants"]
             if last_step:
                 messages.append({"role": "system", "content": "No more tools. Answer the user now in plain text: "
                                  "what you found, or why nothing fits, and one option they can say yes to."})
@@ -329,7 +335,9 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                         key = ALLERGEN_ARG[name]
                         args[key] = sorted(set(args.get(key) or []) | set(constraints["avoid_allergens"]))
                     key = name + json.dumps(args, sort_keys=True)
-                    if name in ("search_restaurants", "get_menu") and key in seen_calls:
+                    if name == "search_restaurants" and empty_searches >= MAX_EMPTY_SEARCHES:
+                        output = {"count": 0, "restaurants": [], "note": STOP_SEARCHING.format(n=empty_searches)}
+                    elif name in ("search_restaurants", "get_menu") and key in seen_calls:
                         # Same read twice in one turn: answer from the first call and say so.
                         output = {**seen_calls[key], "note": "Same call as before in this turn; change something or answer."}
                     else:
@@ -339,6 +347,12 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                             {"message": _tool_text(result)}
                         if not is_error:
                             seen_calls[key] = output
+
+                if not is_error and name == "search_restaurants" and not output.get("restaurants") \
+                        and "note" not in output:
+                    empty_searches += 1
+                    if empty_searches == MAX_EMPTY_SEARCHES:
+                        output = {**output, "note": STOP_SEARCHING.format(n=empty_searches)}
 
                 yield _event("tool", name=name, input=args, output=output, is_error=is_error,
                              ms=int((time.monotonic() - started) * 1000), by="genie")
