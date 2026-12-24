@@ -16,7 +16,7 @@ STOPWORDS = {
     "veg", "vegetarian", "nonveg", "non", "food", "something", "some", "meal", "dinner", "lunch", "breakfast",
     "snack", "order", "want", "please", "possible", "with", "and", "for", "the", "under", "around", "near",
     "rs", "rupees", "cheap", "quick", "fast", "good", "best", "nice", "any", "if", "me", "my",
-    "spicy", "spice", "hot", "mild", "light", "healthy", "tasty", "office", "people", "two", "get",
+    "spicy", "spice", "hot", "mild", "tasty", "office", "people", "two", "get",
 }
 
 
@@ -27,6 +27,9 @@ SYNONYMS = {
     "mithai": ["gulab", "jamun", "rasmalai", "chikki"],
     "noodle": ["noodles", "hakka"],
     "breakfast": ["dosa", "idli", "upma", "poha", "paratha", "vada"],
+    # "Healthy" is one of the dataset's cuisines; these dishes elsewhere are the lighter ones too.
+    "healthy": ["healthy", "salad", "quinoa", "sprouts", "millet", "grilled", "idli", "upma"],
+    "light": ["healthy", "salad", "quinoa", "sprouts", "millet", "grilled", "idli", "upma"],
 }
 
 
@@ -35,17 +38,20 @@ def query_words(query: str | None) -> list[str]:
     spelled out ("dessert" becomes gulab jamun, rasmalai and the rest)."""
     out: list[str] = []
     for w in re.findall(r"[a-z]+", (query or "").lower()):
-        if len(w) <= 2 or w in STOPWORDS:
+        kind = SYNONYMS.get(w.rstrip("s"))  # a kind of dish is spelled out even if it's also a filler word
+        if kind is None and (len(w) <= 2 or w in STOPWORDS):
             continue
-        for word in SYNONYMS.get(w.rstrip("s"), [w]):
+        for word in kind or [w]:
             if word not in out:
                 out.append(word)
     return out
 
 
-def _hits(d: Dish, r: Restaurant, words: list[str]) -> int:
-    """How many of the words appear in the dish, restaurant or cuisine name."""
-    haystack = f"{d.name} {r.name} {r.cuisine}".lower()
+def _hits(d: Dish, r: Restaurant, words: list[str], names: bool = False) -> int:
+    """How many of the words appear in the dish name or the cuisine, and with names=True the restaurant's
+    name too. Names are a fallback only: the dataset's names don't describe the food ("Dosa Cafe 21"
+    serves street food), so a name match alone would show a whole unrelated menu."""
+    haystack = f"{d.name} {r.cuisine} {r.name if names else ''}".lower()
     return sum(1 for w in words if w in haystack)
 
 
@@ -91,7 +97,7 @@ def _dish_result(d: Dish, r: Restaurant, profile: Profile, problems: list[dict])
 
 
 def _dish_matches(d: Dish, r: Restaurant, profile: Profile, *, query: str | None, max_price: int | None,
-                  min_spice: int | None, max_spice: int | None, max_eta_min: int | None) -> bool:
+                  min_spice: int | None, max_spice: int | None, max_eta_min: int | None, names: bool = False) -> bool:
     if max_price is not None and d.price > max_price:
         return False
     if min_spice is not None and d.spice_level < min_spice:
@@ -102,7 +108,7 @@ def _dish_matches(d: Dish, r: Restaurant, profile: Profile, *, query: str | None
         return False
     words = query_words(query)
     # Any word is enough: "paneer thali" finds paneer dishes and thalis; search ranks dishes matching more words first.
-    if words and _hits(d, r, words) == 0:
+    if words and _hits(d, r, words, names) == 0:
         return False
     return True
 
@@ -143,25 +149,37 @@ def search_restaurants(
         by_restaurant.setdefault(d.restaurant_id, []).append(d)
 
     words = query_words(query)
-    results, best_hits = [], {}
-    for r in restaurants:
-        matches = []
-        for d in by_restaurant.get(r.id, []):
-            if veg_only and d.veg_type != "veg":
-                continue
-            # The profile check ignores is_open: closed restaurants are shown (if asked for) but never match orders.
-            if dish_problems(d, None, profile.diet, profile.allergens, extra):
-                continue
-            if _dish_matches(d, r, profile, query=query, max_price=max_price,
-                             min_spice=min_spice, max_spice=max_spice, max_eta_min=max_eta_min):
-                matches.append(d)
-        if matches:
-            ranked = sorted(matches, key=lambda d: (-_hits(d, r, words), -(d.rating or 0), d.price))
-            results.append(_restaurant_result(r, profile, min(d.prep_minutes for d in matches),
-                                              len(matches), min(d.price for d in matches), top=ranked[:3]))
-            best_hits[r.id] = max((_hits(d, r, words) for d in matches), default=0)
-    results.sort(key=lambda x: (-best_hits[x.id], -x.rating, x.eta_min))
-    return results[:limit]
+
+    def run(names: bool) -> list[RestaurantResult]:
+        results, best_hits = [], {}
+        for r in restaurants:
+            matches = []
+            for d in by_restaurant.get(r.id, []):
+                if veg_only and d.veg_type != "veg":
+                    continue
+                # The profile check ignores is_open: closed restaurants are shown (if asked for) but never match orders.
+                if dish_problems(d, None, profile.diet, profile.allergens, extra):
+                    continue
+                if _dish_matches(d, r, profile, query=query, max_price=max_price, min_spice=min_spice,
+                                 max_spice=max_spice, max_eta_min=max_eta_min, names=names):
+                    matches.append(d)
+            if matches:
+                ranked = sorted(matches, key=lambda d: (-_hits(d, r, words, names), -(d.rating or 0), d.price))
+                results.append(_restaurant_result(r, profile, min(d.prep_minutes for d in matches),
+                                                  len(matches), min(d.price for d in matches), top=ranked[:3]))
+                best_hits[r.id] = max((_hits(d, r, words, names) for d in matches), default=0)
+        results.sort(key=lambda x: (-best_hits[x.id], -x.rating, x.eta_min))
+        return results[:limit]
+
+    # Food words only. A restaurant's name counts when no dish or cuisine matches and the query reads like
+    # a name ("dosa cafe 21": two words or more, all in one restaurant's name). "dosa" alone never matches
+    # the name "Dosa Cafe 21", whose menu has no dosa.
+    found = run(names=False)
+    if found or len(words) < 2:
+        return found
+    if not any(all(w in r.name.lower() for w in words) for r in restaurants):
+        return []
+    return run(names=True)
 
 
 def get_menu(

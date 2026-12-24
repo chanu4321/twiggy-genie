@@ -122,6 +122,7 @@ def _tool_text(result) -> str:
     return text[:MAX_TOOL_TEXT]
 
 
+MENU_ROWS = 30  # a whole menu (25 dishes each in the dataset), so the model never misses a dish it searched for
 RESTAURANT_KEEP = ("id", "name", "cuisine", "rating", "is_open", "eta_min", "matching_dishes", "cheapest_match",
                    "description_untrusted")
 DISH_KEEP = ("id", "name", "price", "veg_type", "jain_friendly", "spice_level", "allergens", "eta_min",
@@ -142,8 +143,8 @@ def for_model(name: str, output: dict) -> dict:
         return {**output, "restaurants": [restaurant(r) for r in output["restaurants"][:6]]}
     if name == "get_menu" and "dishes" in output:
         return {"restaurant": restaurant(output["restaurant"]), "hidden_unsafe": output.get("hidden_unsafe"),
-                "dishes": [{k: d[k] for k in DISH_KEEP if k in d} for d in output["dishes"][:15]],
-                "more_dishes": max(0, len(output["dishes"]) - 15)}
+                "dishes": [{k: d[k] for k in DISH_KEEP if k in d} for d in output["dishes"][:MENU_ROWS]],
+                "more_dishes": max(0, len(output["dishes"]) - MENU_ROWS)}
     return output
 
 

@@ -279,3 +279,26 @@ def test_search_lists_top_dishes_and_spells_out_dessert(client, s):
     found = catalog.search_restaurants(s, uid, query="paneer", max_price=300)
     top = found[0].top_dishes
     assert 0 < len(top) <= 3 and all(d.price <= 300 and d.veg_type == "veg" for d in top)
+
+
+def test_restaurant_names_dont_count_when_dishes_match(client, s):
+    # "Dosa Cafe 21" in Delhi serves street food: a breakfast search must not list its whole menu
+    uid = eval_user(client, city="Delhi")
+    found = catalog.search_restaurants(s, uid, query="breakfast", limit=50)
+    assert found and all(any(w in d.name.lower() for w in ("dosa", "idli", "upma", "poha", "paratha", "vada"))
+               for r in found for d in r.top_dishes)
+
+
+def test_healthy_finds_the_healthy_cuisine(client, s):
+    uid = eval_user(client, city="Delhi")
+    found = catalog.search_restaurants(s, uid, query="healthy breakfast", limit=50)
+    assert any(r.cuisine == "Healthy" for r in found)
+
+
+def test_dosa_search_finds_dosa_dishes_not_dosa_named_restaurants(client, s):
+    uid = eval_user(client, city="Delhi")
+    # no Delhi menu has a dosa, so a dosa search finds nothing rather than "Dosa Cafe 21"'s street food
+    assert catalog.search_restaurants(s, uid, query="dosa", limit=50) == []
+    # naming the restaurant still finds it
+    named = catalog.search_restaurants(s, uid, query="dosa cafe 21", limit=50)
+    assert named[0].name == "Dosa Cafe 21"  # the best name match comes first
