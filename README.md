@@ -83,7 +83,7 @@ Genie is Twiggy's own agent at [/genie](https://twiggy-genie-rosy.vercel.app/gen
 
 ## Evals
 
-45 intents (the 40 in `data/sample_intents.json` and 5 Hinglish ones in `evals/intents_hinglish.json`) run against the live site through `POST /api/agent/chat`, each with a fresh eval user. Every check is scored in code from `data/dishes.json`: diet, allergens, the budget, a preview before any order, and a question when the request is too vague. No model judges the results.
+45 intents (the 40 in `data/intents.json` and 5 Hinglish ones in `evals/intents_hinglish.json`) run against the live site through `POST /api/agent/chat`, each with a fresh eval user. Every check is scored in code from `data/dishes.json`: diet, allergens, the budget, a preview before any order, and a question when the request is too vague. No model judges the results.
 
 ```bash
 python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app          # all 45
