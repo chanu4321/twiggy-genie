@@ -382,3 +382,27 @@ def test_genie_page_has_a_hidden_mic_button_for_voice(make_user):
     assert 'id="mic"' in page and "hidden" in page.split('id="mic"')[1].split(">")[0]
     js = user(make_user).get("/static/genie.js").text
     assert "SpeechRecognition" in js and "MIN_CONFIDENCE" in js
+
+
+def test_keep_alive_fills_the_silence_without_breaking_the_stream():
+    import asyncio
+    from routes.genie import KEEP_ALIVE, with_keep_alive
+
+    async def slow():
+        yield {"type": "text", "text": "a"}
+        await asyncio.sleep(0.25)  # the model thinking
+        yield {"type": "done"}
+
+    async def collect():
+        return [x async for x in with_keep_alive(slow(), every=0.1)]
+
+    out = asyncio.run(collect())
+    assert out[0] == {"type": "text", "text": "a"} and out[-1] == {"type": "done"}
+    assert out.count(KEEP_ALIVE) >= 1
+
+
+def test_chat_stream_lines_are_events_or_keep_alive_comments(make_user, model):
+    model(Reply("Hi!", [], "test"))
+    r = user(make_user).post("/genie/chat", json={"message": "hi"})
+    chunks = [c for c in r.text.split("\n\n") if c]
+    assert all(c.startswith("data: ") or c.startswith(": ") for c in chunks)
