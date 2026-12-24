@@ -11,6 +11,7 @@ const usage = document.getElementById("usage");
 const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 let busy = false;
 let tracker = null;
+let spokenTurn = false;  // the last message was spoken, so read Genie's answer aloud
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -121,9 +122,11 @@ function track(orderId) {
   };
 }
 
-async function send(text, confirmId) {
+async function send(text, confirmId, spoken) {
   if (busy) return;
   busy = true;
+  spokenTurn = Boolean(spoken);
+  let answer = "";
   if (text) say("user", text);
   else if (confirmId) say("user", "Confirm");
   let reply = null;
@@ -150,6 +153,7 @@ async function send(text, confirmId) {
         if (ev.type === "text") {
           if (!reply) reply = say("genie", "");
           reply.textContent += ev.text;
+          answer += ev.text;
           scroll();
         } else if (ev.type === "tool") { drawTool(ev); reply = null; }
         else if (ev.type === "cart") drawCart(ev.cart);
@@ -164,7 +168,63 @@ async function send(text, confirmId) {
   } finally {
     busy = false;
     refreshUsage();
+    if (spokenTurn && answer) speak(answer);
   }
+}
+
+// Voice: the browser's own speech recognition turns speech into the same text a typed message
+// would be, so it goes through the same checks. An order still needs a yes that the server's
+// confirmation gate accepts, or a Confirm tap; voice adds no way around that.
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = document.getElementById("mic");
+const voiceNote = document.getElementById("voice-note");
+const heard = document.getElementById("heard");
+const MIN_CONFIDENCE = 0.6;  // below this the words stay in the box for you to check and send
+
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  const line = new SpeechSynthesisUtterance(text.replace(/\bRs\.? ?/g, "rupees ").slice(0, 600));
+  line.lang = "en-IN";
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(line);
+}
+
+if (Recognition) {
+  const rec = new Recognition();
+  rec.lang = "en-IN";  // Indian English, which also catches most Hinglish
+  rec.interimResults = true;
+  let listening = false;
+  rec.onresult = (e) => {
+    const result = e.results[e.results.length - 1];
+    const text = result[0].transcript.trim();
+    heard.textContent = text;
+    if (!result.isFinal) return;
+    // Some browsers report 0 when they don't measure confidence; treat that as unknown and send.
+    const sure = result[0].confidence === 0 || result[0].confidence >= MIN_CONFIDENCE;
+    if (sure && !busy) send(text, null, true);
+    else input.value = text;
+  };
+  rec.onend = () => {
+    listening = false;
+    mic.setAttribute("aria-pressed", "false");
+    mic.textContent = "Speak";
+    voiceNote.hidden = true;
+  };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed") say("error", "Allow the microphone in your browser to speak to Genie.");
+    else if (e.error !== "no-speech" && e.error !== "aborted") say("error", "Couldn't hear that. Try again or type.");
+  };
+  mic.hidden = false;
+  mic.onclick = () => {
+    if (listening) { rec.stop(); return; }
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    heard.textContent = "";
+    voiceNote.hidden = false;
+    mic.setAttribute("aria-pressed", "true");
+    mic.textContent = "Stop";
+    listening = true;
+    rec.start();
+  };
 }
 
 async function refreshUsage() {

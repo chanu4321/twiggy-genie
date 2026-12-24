@@ -8,8 +8,10 @@
     <form id="ask" class="ask">
       <input id="message" type="text" autocomplete="off" maxlength="2000"
              placeholder="e.g. veg dinner under 300, quick" aria-label="Message Genie">
+      <button class="quiet" id="mic" type="button" hidden aria-pressed="false" title="Speak your order">Speak</button>
       <button type="submit">Send</button>
     </form>
+    <p class="muted" id="voice-note" hidden>Listening… <span id="heard"></span></p>
     <p class="muted"><span id="usage"></span> · <button class="quiet" id="clear" type="button">New chat</button></p>
   </section>
   <aside class="side">

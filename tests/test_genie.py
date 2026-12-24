@@ -375,3 +375,10 @@ def test_four_empty_searches_take_search_away_for_the_turn(make_user, model):
     assert "Stop searching" in tools[4]["output"]["note"]  # the 4th empty search says stop
     assert "Stop searching" in tools[5]["output"]["note"]  # a 5th isn't run
     assert "search_restaurants" not in scripted.seen_tools[3]
+
+
+def test_genie_page_has_a_hidden_mic_button_for_voice(make_user):
+    page = user(make_user).get("/genie").text
+    assert 'id="mic"' in page and "hidden" in page.split('id="mic"')[1].split(">")[0]
+    js = user(make_user).get("/static/genie.js").text
+    assert "SpeechRecognition" in js and "MIN_CONFIDENCE" in js
