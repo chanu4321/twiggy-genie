@@ -79,6 +79,8 @@ Genie is Twiggy's own agent at [/genie](https://twiggy-genie-rosy.vercel.app/gen
 - **Allergens said in the chat** ("no peanuts") are added to every search, menu and add_to_cart call, even if the model forgets.
 - **Your usual:** past orders give Genie the restaurant you order from most and what you had there.
 - **Live tracking:** after an order, status changes are pushed into the chat over server-sent events.
+- **Voice:** in Chrome, Edge or Safari, tap Speak and say the order (Indian English; most Hinglish works). The words become an ordinary message, and Genie reads its answer aloud. Voice adds no shortcut past the confirmation gate, and words heard with low confidence stay in the box for you to check and send.
+- **Hinglish, time and weather:** Genie answers in the language you write in, understands "haan ji kar do" as a yes, and uses the meal time and the city's weather (Open-Meteo) for open asks like "something nice".
 - **Limits:** `GENIE_DAILY_MESSAGES` (default 60) messages per user per 24 hours, so the free quota lasts.
 
 ## Evals
