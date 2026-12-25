@@ -2,7 +2,7 @@
 
 Order food from any AI assistant, over MCP. Twiggy Genie is a small Twiggy commerce backend, the Twiggy MCP server, and Genie, Twiggy's own web agent, which uses the same MCP tools.
 
-Built for AccioJob's India AI Open, Round 2 (AI Engineer, Build). Work in progress: this README grows with each day of the build.
+Built for AccioJob's India AI Open, Round 2 (AI Engineer, Build). Live at https://twiggy-genie-rosy.vercel.app. How the pieces fit, the data model, the guardrails and the trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Stack
 
@@ -74,7 +74,7 @@ MCP Inspector: `npx @modelcontextprotocol/inspector`, transport "Streamable HTTP
 Genie is Twiggy's own agent at [/genie](https://twiggy-genie-rosy.vercel.app/genie) (log in first). It calls the same MCP tools as any outside assistant, in-process, and streams its reply, a card for every tool call, the cart and the order status into the chat.
 
 - **Model:** free Nemotron 3.5 Lightning on OpenRouter, switching to Groq's Qwen when OpenRouter rate-limits or fails. Set `OPENROUTER_API_KEY` and `GROQ_API_KEY`; `GENIE_MODEL` and `GENIE_FALLBACK_MODEL` change the model ids.
-- **Ask or act:** each turn the model first fills a constraint object (dish, cuisine, mood, allergens, budget, time, spice, quantity, swap). Code decides whether to ask a question or go ahead.
+- **Ask or act:** each turn the model first fills a constraint object (dish, cuisine, mood, diet, allergens, budget, time, spice, quantity, swap). Code decides whether to ask a question or go ahead.
 - **The confirmation gate is in code.** The model is not given `place_order`. A preview waits on the server, and it is placed only when the user says yes or taps Confirm, with a second yes above Rs 2,000. Changing the cart drops the waiting preview.
 - **Allergens said in the chat** ("no peanuts") are added to every search, menu and add_to_cart call, even if the model forgets.
 - **Your usual:** past orders give Genie the restaurant you order from most and what you had there.
