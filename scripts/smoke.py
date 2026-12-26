@@ -14,6 +14,16 @@ import httpx
 MCP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 
 
+def _body(result: dict) -> dict:
+    """A tools/call result as a dict: structured content on success, a refusal's JSON text on error."""
+    if result.get("structuredContent") is not None:
+        return result["structuredContent"]
+    try:
+        return json.loads(result.get("content", [{}])[0].get("text", "{}"))
+    except (ValueError, IndexError):
+        return {}
+
+
 def main(base: str) -> int:
     base = base.rstrip("/")
     failures = 0
@@ -128,7 +138,7 @@ def main(base: str) -> int:
 
         def tool(name: str, **arguments) -> dict:
             result = rpc("tools/call", {"name": name, "arguments": arguments}).get("result", {})
-            return {"is_error": result.get("isError", False), **(result.get("structuredContent") or {})}
+            return {"is_error": result.get("isError", False), **_body(result)}
 
         tool("clear_cart")
         restaurants = found.get("result", {}).get("structuredContent", {}).get("restaurants", [])
@@ -145,7 +155,7 @@ def main(base: str) -> int:
         placed = rpc("tools/call", {"name": "place_order", "arguments": {"confirmation_id": "made-up"}})
         result = placed.get("result", {})
         check("/mcp refuses an order without a preview",
-              result.get("isError") is True and result.get("structuredContent", {}).get("error") == "CONFIRMATION_INVALID",
+              result.get("isError") is True and _body(result).get("error") == "CONFIRMATION_INVALID",
               str(placed)[:200])
 
     print(f"\n{failures} check(s) failed" if failures else "\nall checks passed")

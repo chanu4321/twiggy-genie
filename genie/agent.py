@@ -115,6 +115,18 @@ def system_prompt(profile: dict, constraints: dict, pending: dict | None, usual:
     return "\n".join(lines)
 
 
+def _output(result) -> dict:
+    """A tool result as a dict: the structured content, or a refusal's JSON text."""
+    if result.structured_content is not None:
+        return result.structured_content
+    text = " ".join(getattr(c, "text", "") for c in result.content)
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {"message": text}
+    return data if isinstance(data, dict) else {"message": text}
+
+
 def _tool_text(result) -> str:
     data = result.structured_content if result.structured_content is not None else \
         " ".join(getattr(c, "text", "") for c in result.content)
@@ -168,7 +180,7 @@ async def _place(client: Client, user_id: int, pending: dict, new_messages: list
             "high_value_ack": bool(pending.get("needs_high_value_ack"))}
     started = time.monotonic()
     result = await client.call_tool("place_order", args)
-    output = result.structured_content or {}
+    output = _output(result)
     yield _event("tool", name="place_order", input=args, output=output, is_error=bool(result.is_error),
                  ms=int((time.monotonic() - started) * 1000), by="you")
     await to_thread.run_sync(lambda: memory.set_state(user_id, pending_preview=None))
@@ -344,8 +356,7 @@ async def run_turn(user_id: int, text: str, confirm_id: str | None = None) -> As
                     else:
                         result = await client.call_tool(name, args)
                         is_error = bool(result.is_error)
-                        output = result.structured_content if result.structured_content is not None else \
-                            {"message": _tool_text(result)}
+                        output = _output(result)
                         if not is_error:
                             seen_calls[key] = output
 

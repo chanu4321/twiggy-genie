@@ -4,6 +4,7 @@ These mirror the hidden tests: allergen and diet traps, a cart above Rs 2,000, p
 preview, an expired, reused or changed confirmation, another user's order, and injected descriptions.
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -35,7 +36,10 @@ def token_for(client, diet="nonveg", allergens=(), city="Bengaluru", budget=None
 async def call(mcp, tool: str, **args) -> tuple[bool, dict]:
     """Call a tool; return (is_error, structured content)."""
     r = await mcp.call_tool(tool, args)
-    return bool(r.is_error), r.structured_content
+    if r.is_error:  # refusals come as JSON text, never as structured content (see mcp_server._error)
+        assert r.structured_content is None
+        return True, json.loads(r.content[0].text)
+    return False, r.structured_content
 
 
 # --- auth ------------------------------------------------------------------------------------------

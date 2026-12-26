@@ -38,12 +38,14 @@ CHANGES_CART = ToolAnnotations(read_only_hint=False, destructive_hint=False, ope
 
 
 def _error(exc: CommerceError) -> CallToolResult:
-    """A refusal as a tool error: the code and details as structured content, and the same as JSON text."""
-    body = exc.to_dict()
+    """A refusal as a tool error: the code and details as JSON text.
+
+    No structured content: a tool's output schema describes its success result, and clients such as
+    MCP Inspector check structured content against that schema, so an error object there would be
+    rejected by the client instead of shown."""
     return CallToolResult(
         is_error=True,
-        content=[TextContent(type="text", text=json.dumps(body))],
-        structured_content=body,
+        content=[TextContent(type="text", text=json.dumps(exc.to_dict()))],
     )
 
 
