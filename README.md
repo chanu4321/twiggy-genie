@@ -114,6 +114,7 @@ The GitHub Actions workflow "Evals" runs the same thing and writes the table to 
 | [1](evals/run1.md) | 40 | 36 / 40 (90%) | 1 (a Rs 272 order for "under 150") | 7.4 | 36.1 s / 113.7 s | Rs 0, 58,455 tokens per intent | Price limit kept in code, top dishes in search, empty-cart question |
 | [3](evals/run3.md) | 45 | 38 / 45 (38 of 40 sample) | 0 | 6.4 | 36.8 s / 143.1 s | Rs 0, 54,509 tokens per intent | A diet alone is enough to search; a clear "nothing fits" passes when the dataset has nothing that fits; smaller tool results. The 5 Hinglish intents hit the free model's daily limit. |
 | [4](evals/run4.md) | the 7 that failed in run 3 | 7 / 7 | 0 | 8.1 | 35.6 s / 204.9 s | Rs 0, 55,581 tokens per intent | |
+| [5](evals/run5.md) | 45 | 44 / 45; #20 passes on the fixed scorer, so 45 / 45 | 0 | 6.7 | 43.7 s / 164.8 s | Rs 0, 48,528 tokens per intent | #20 failed on the eval, not Genie: no dessert fits that profile in Mumbai. `feasible()` now checks the kind of dish asked for |
 
 Cost is Rs 0 because Genie runs on free model tiers; the token count is what a paid model would bill.
 
