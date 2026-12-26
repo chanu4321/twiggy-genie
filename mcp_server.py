@@ -63,7 +63,7 @@ def _run(work: Callable[[Session, int], Any]) -> Any:
 
 @mcp.tool(annotations=READ_ONLY)
 def search_restaurants(
-    query: Annotated[str | None, Field(description="One or two key words to match in dish, restaurant or cuisine names, e.g. 'paneer' or 'thali'. Any word may match; leave out words like 'veg' or 'dinner' (use veg_only)")] = None,
+    query: Annotated[str | None, Field(description="One or two key words to match in dish or cuisine names, e.g. 'paneer' or 'thali'. Any word may match; leave out words like 'veg' or 'dinner' (use veg_only). A restaurant's name counts only when no dish matches and the query is two or more words of that name, e.g. 'dosa cafe 21'")] = None,
     cuisine: Annotated[str | None, Field(description="Cuisine, e.g. 'North Indian' or 'Chinese'")] = None,
     veg_only: Annotated[bool, Field(description="Only count pure veg dishes")] = False,
     max_price: Annotated[int | None, Field(ge=0, description="Highest price of one dish, in rupees")] = None,
