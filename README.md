@@ -78,6 +78,12 @@ Cursor (`.cursor/mcp.json`):
 
 MCP Inspector: `npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", the URL above, and the bearer token under Authentication.
 
+MCP Inspector against the live URL (Dec 26):
+
+| The 10 tools | A full order: search, menu, add, preview, place | A refusal: a peanut dish for a peanut-allergic user |
+|---|---|---|
+| ![MCP Inspector listing the 10 tools](docs/screenshots/1-inspector-tools.png) | ![place_order result for order 151](docs/screenshots/2-inspector-order.png) | ![add_to_cart refused with ALLERGEN_CONFLICT](docs/screenshots/3-inspector-allergen-refusal.png) |
+
 ## Genie
 
 Genie is Twiggy's own agent at [/genie](https://twiggy-genie-rosy.vercel.app/genie) (log in first). It calls the same MCP tools as any outside assistant, in-process, and streams its reply, a card for every tool call, the cart and the order status into the chat.
