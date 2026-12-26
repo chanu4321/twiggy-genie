@@ -131,6 +131,29 @@ Run 2 stopped on a network timeout at intent 5; timeouts now count as a failed i
 | Bonus: voice ordering, speech in and out | Done | Chrome, Web Speech API |
 | Bonus: group orders from a shared link | Not built | Tables exist (`models/group.py`); no routes or UI |
 
+## How I used AI
+
+I built Twiggy Genie with Claude (Claude Code), which the contest rules allow. Claude wrote most of the code, the tests and these docs, and every commit carries a Claude co-author line. I chose the stack and the design, read every line before submitting, and did a read-through with a quiz after each part of the build.
+
+**Where AI helped, and why**
+- Code and tests: the commerce service, the MCP server, Genie and 149 tests. Five days was too short to write them all by hand.
+- The dataset: it read all 120 restaurant descriptions and found the 8 with prompt injections, and the gaps I made decisions on (see [DATASET_NOTES.md](DATASET_NOTES.md)).
+- Debugging: finding the cause behind each eval failure and each bug from my own phone test.
+
+**What I decided**
+- Python and FastAPI (my stack), Neon and Vercel, and free models with a fallback.
+- Guardrails in code, not in the prompt: the model is never given place_order, and a price limit only goes up on the user's own words.
+- Two extra cart tools next to the 8 required ones, and refusals as tool errors the model can read.
+- Evals scored in code from the dataset, never by a model.
+
+**What AI got wrong, and how it was caught**
+- It started a Next.js build before checking my stack. I stopped it and had the plan redone in FastAPI.
+- In eval run 1, Genie raised its own budget and ordered Rs 272 for "under 150". The price limit now lives in code.
+- My phone test showed the chat stream dropping on mobile while the model was thinking, and "healthy breakfast" listing street food because of two search bugs. Both were fixed and rerun.
+
+**How the work was checked**
+- Tests run in GitHub Actions against a real Postgres, a live check runs against the deployed site, and four eval runs went against the live site.
+
 ## Run locally
 
 ```bash
