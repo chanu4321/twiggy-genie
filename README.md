@@ -52,7 +52,7 @@ Endpoint: `https://twiggy-genie-rosy.vercel.app/mcp` (Streamable HTTP, stateless
 | `track_order` | order_id | Own orders only |
 | `cancel_order` | order_id, reason | Only before OUT_FOR_DELIVERY; own orders only |
 
-A refusal is a tool error with structured content, for example `{"error": "ALLERGEN_CONFLICT", "dish": "D0042", "allergen": "peanut", ...}`, so any client can explain it.
+A refusal is a tool error (`isError: true`) whose text is JSON, for example `{"error": "ALLERGEN_CONFLICT", "dish": "D0010", "allergen": "peanut", ...}`, so any client can show and explain it. It carries no structured content, because the output schema describes the success result and clients check structured content against it.
 
 List the tools with curl:
 
