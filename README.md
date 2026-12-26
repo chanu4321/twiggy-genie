@@ -10,6 +10,15 @@ Built for AccioJob's India AI Open, Round 2 (AI Engineer, Build). Live at https:
 - The official MCP Python SDK, stateless Streamable HTTP at `/mcp`
 - Deployed on Vercel; tables and seed data are applied by GitHub Actions
 
+## Test logins
+
+A demo account for the web app and Genie at [/genie](https://twiggy-genie-rosy.vercel.app/genie):
+
+- Email: `you+test@example.com`
+- Password: `you+test`
+
+Anyone can also sign up at `/signup` in a few seconds. For MCP clients and automated tests, get a fresh token as below.
+
 ## Get a test token
 
 ```bash
