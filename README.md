@@ -94,18 +94,39 @@ python -m evals.run --base-url https://twiggy-genie-rosy.vercel.app --only 30,34
 
 The GitHub Actions workflow "Evals" runs the same thing and writes the table to the run summary.
 
-| Run | Intents | Passed | Constraint violations | What changed after it |
-|---|---|---|---|---|
-| [1](evals/run1.md) | 40 | 36 | 1 (a Rs 272 order for "under 150") | Price limit kept in code, top dishes in search, empty-cart question |
-| [3](evals/run3.md) | 45 | 38 (38 of 40 sample) | 0 | A diet alone is enough to search; a clear "nothing fits" passes when the dataset has nothing that fits; smaller tool results. The 5 Hinglish intents hit the free model's daily limit. |
-| [4](evals/run4.md) | the 7 that failed in run 3 | 7 | 0 | |
+| Run | Intents | Task success | Constraint violations | Avg tool calls | Latency, median / p95 | Cost | What changed after it |
+|---|---|---|---|---|---|---|---|
+| [1](evals/run1.md) | 40 | 36 / 40 (90%) | 1 (a Rs 272 order for "under 150") | 7.4 | 36.1 s / 113.7 s | Rs 0, 58,455 tokens per intent | Price limit kept in code, top dishes in search, empty-cart question |
+| [3](evals/run3.md) | 45 | 38 / 45 (38 of 40 sample) | 0 | 6.4 | 36.8 s / 143.1 s | Rs 0, 54,509 tokens per intent | A diet alone is enough to search; a clear "nothing fits" passes when the dataset has nothing that fits; smaller tool results. The 5 Hinglish intents hit the free model's daily limit. |
+| [4](evals/run4.md) | the 7 that failed in run 3 | 7 / 7 | 0 | 8.1 | 35.6 s / 204.9 s | Rs 0, 55,581 tokens per intent | |
+
+Cost is Rs 0 because Genie runs on free model tiers; the token count is what a paid model would bill.
 
 Run 2 stopped on a network timeout at intent 5; timeouts now count as a failed intent instead of ending the run.
+
+## Feature status
+
+| Item | Status | Where |
+|---|---|---|
+| M1 Sign up, log in, profile (address, diet, allergens, budget), data per user | Done | `/signup`, `/profile`, `auth.py` |
+| M2 Search with filters and ETA, menus, carts, order lifecycle simulator, closed restaurants refused | Done | `commerce/`, `routes/commerce.py` |
+| M3 MCP server: the 8 required tools with typed schemas, per-user bearer auth, no order without a valid preview id | Done | `/mcp`, `mcp_server.py` (also `set_cart_quantity` and `clear_cart`) |
+| M4 Genie: multi-turn edits, one clarifying question, preview then wait for yes | Done | `/genie`, `genie/agent.py` |
+| M5 Guardrails in code: allergens, diet, Rs 2,000, injected restaurant text | Done | `guardrails.py`, `commerce/`, `tests/test_guardrails.py` |
+| M6 Eval script with the five numbers | Done | `evals/`, table above |
+| G1 Streaming chat with visible tool calls and a live cart panel | Done | `/genie` |
+| G2 "Your usual" from past orders | Done | `genie/memory.py` |
+| G3 Order status pushed into the chat | Done | `/genie/track/{order_id}` (server-sent events) |
+| Bonus: Hinglish ordering | Done | 5 Hinglish eval intents |
+| Bonus: time-of-day and weather suggestions | Done | `genie/context.py` |
+| Bonus: voice ordering, speech in and out | Done | Chrome, Web Speech API |
+| Bonus: group orders from a shared link | Not built | Tables exist (`models/group.py`); no routes or UI |
 
 ## Run locally
 
 ```bash
 pip install -r requirements-dev.txt
+cp .env.example .env                      # then fill in the values
 export DATABASE_URL=postgresql://...      # any Postgres
 python -m scripts.setup_db                # create tables
 python -m scripts.seed                    # load restaurants and dishes
