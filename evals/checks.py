@@ -5,6 +5,7 @@ answer, so a bug in the server's own checks can't hide a violation.
 """
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -71,18 +72,30 @@ def restaurants() -> dict[str, dict]:
     return {r["id"]: r for r in json.loads((DATA / "restaurants.json").read_text())}
 
 
+def kinds_asked(text: str) -> list[list[str]]:
+    """The kinds of dish a request names ("a dessert", "something sweet"), each as the dish words that
+    search uses for it, so feasible() asks for that kind and not for any dish at all."""
+    from commerce.catalog import SYNONYMS
+    words = [w.rstrip("s") for w in re.findall(r"[a-z]+", (text or "").lower())]
+    return [SYNONYMS[w] for w in words if w in SYNONYMS]
+
+
 def feasible(intent: dict) -> bool:
     """Can the intent be met at all? Some can't: no open restaurant in that city has a dish that fits the
-    diet, the allergens and the price. Then a clear "nothing fits" with no order is the right outcome."""
+    diet, the allergens and the price, and is the kind of dish asked for. Then a clear "nothing fits"
+    with no order is the right outcome."""
     profile, expect = intent["profile"], intent["expect"]
     if "city" not in profile:
         return True
     avoid = set(profile.get("allergens", [])) | ({expect["no_allergen"]} if expect.get("no_allergen") else set())
+    kinds = kinds_asked(intent.get("text", ""))
     for d in dishes().values():
         r = restaurants()[d["restaurant_id"]]
+        food = f"{d['name']} {r['cuisine']}".lower()
         if (r["city"] == profile["city"] and r["is_open"] and not avoid & set(d["allergens"])
                 and fits_diet(d["veg_type"], d["jain_friendly"], profile["diet"])
-                and d["price"] <= expect.get("max_total", 10**9)):
+                and d["price"] <= expect.get("max_total", 10**9)
+                and all(any(w in food for w in kind) for kind in kinds)):
             return True
     return False
 

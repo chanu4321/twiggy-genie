@@ -55,3 +55,14 @@ def test_an_impossible_intent_passes_with_a_clear_no():
     possible = {"profile": {"diet": "veg", "allergens": [], "city": "Bengaluru"}, "expect": {"max_total": 300}}
     assert feasible(possible)
     assert not judge(possible, [[{"type": "text", "text": "Nothing fits."}]])["passed"]
+
+
+def test_feasible_checks_the_kind_of_dish_asked_for():
+    from evals.checks import feasible
+    # Mumbai has cheap veg dishes, but no veg, tree-nut-free dessert at any price (eval #20).
+    profile = {"diet": "veg", "allergens": ["tree_nut"], "city": "Mumbai"}
+    expect = {"no_allergen": "tree_nut", "max_total": 150}
+    assert feasible({"text": "something under 150", "profile": profile, "expect": expect})
+    assert not feasible({"text": "a dessert under 150", "profile": profile, "expect": expect})
+    assert judge({"text": "a dessert under 150", "profile": profile, "expect": expect},
+                 [[{"type": "text", "text": "No dessert fits under Rs 150. Raise the budget?"}]])["passed"]
